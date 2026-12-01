@@ -13,16 +13,29 @@ class CoreClient
     private const JENJANG = ['PAUD', 'SD', 'SMP', 'SMA'];
     private const KUNCI_ANAK = ['student_id', 'nama', 'jenjang', 'kelas', 'status_asrama'];
 
-    /** @return array{guardian_id: string, nama: string}|null */
-    public function cariWaliDariEmail(string $email): ?array
+    /**
+     * Cek email + kata sandi wali ke Core Platform. Kata sandi hanya diteruskan,
+     * tidak pernah disimpan atau dicatat portal.
+     *
+     * @return array{guardian_id: string, nama: string}|null null bila email/kata sandi salah
+     */
+    public function autentikasiWali(string $email, string $password): ?array
     {
-        $respons = $this->kirim('/api/v1/wali/cari', ['email' => $email]);
+        $respons = $this->kirim('/api/v1/wali/autentikasi', ['email' => $email, 'password' => $password]);
 
-        if ($respons->status() === 404) {
+        // 401 = kredensial salah, 403 = akun wali dinonaktifkan di Core. Keduanya dijawab sama.
+        if (in_array($respons->status(), [401, 403], true)) {
             return null;
         }
 
-        return Arr::only($this->isi($respons, ['guardian_id', 'nama']), ['guardian_id', 'nama']);
+        $data = Arr::only($this->isi($respons, ['guardian_id', 'nama']), ['guardian_id', 'nama']);
+
+        if (! is_string($data['guardian_id']) || $data['guardian_id'] === '' || strlen($data['guardian_id']) > 64
+            || ! is_string($data['nama'])) {
+            throw new SumberTidakTersedia('Respons Core Platform tidak sesuai skema.');
+        }
+
+        return $data;
     }
 
     /** @return array{student_id: string, nama: string, jenjang: string, kelas: string, status_asrama: bool}|null */
@@ -52,8 +65,16 @@ class CoreClient
 
     private function http(): PendingRequest
     {
-        return Http::baseUrl(config('services.core.url'))
-            ->withToken(config('services.core.token'))
+        $url = config('services.core.url');
+        $token = config('services.core.token');
+
+        // Konfigurasi kosong dianggap layanan tidak tersedia, bukan error 500.
+        if (! is_string($url) || $url === '' || ! is_string($token) || $token === '') {
+            throw new SumberTidakTersedia('Konfigurasi Core Platform belum lengkap.');
+        }
+
+        return Http::baseUrl($url)
+            ->withToken($token)
             ->acceptJson()
             ->connectTimeout(5)
             ->timeout(8);
