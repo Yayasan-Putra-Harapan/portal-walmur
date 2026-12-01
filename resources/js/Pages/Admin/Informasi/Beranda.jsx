@@ -1,0 +1,1 @@
+<Link href="/admin/informasi" className="underline">Kelola informasi umum</Link>
