@@ -10,7 +10,7 @@ Artisan::command('inspire', function () {
 
 // Cadangan webhook Humas (blueprint bagian 8, langkah 5)
 Schedule::command('humas:sinkron')->everyFiveMinutes()->withoutOverlapping();
-// Minimisasi data: hapus kode masuk, percobaan NIK, dan audit yang melewati masa simpan
+// Minimisasi data: hapus percobaan NIK, dan audit yang melewati masa simpan
 Schedule::command('portal:bersihkan')->dailyAt('02:15')->withoutOverlapping();
 
 // Job antrean yang gagal total disimpan 7 hari untuk diperiksa, lalu dibuang

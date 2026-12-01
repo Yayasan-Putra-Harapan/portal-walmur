@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import Ikon from '@/components/Ikon'
 
 const PILIHAN = [
-    { href: '/masuk', ikon: 'pengguna', judul: 'Sebagai wali murid', isi: 'Masuk dengan email yang terdaftar' },
+    { href: '/masuk', ikon: 'pengguna', judul: 'Sebagai wali murid', isi: 'Masuk dengan email dan kata sandi' },
     { href: '/admin/masuk', ikon: 'kunci', judul: 'Sebagai admin sekolah', isi: 'Kelola pengumuman dan akun admin' },
 ]
 

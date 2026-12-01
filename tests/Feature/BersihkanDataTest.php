@@ -4,41 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\LinkAttempt;
-use App\Models\LoginCode;
 use App\Models\WaliUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class BersihkanDataTest extends TestCase
 {
     use RefreshDatabase;
-
-    private function kode(string $kedaluwarsa, ?string $dipakai = null): LoginCode
-    {
-        return LoginCode::forceCreate([
-            'core_guardian_id' => 'G-001',
-            'code_hash' => Hash::make('123456'),
-            'expires_at' => now()->modify($kedaluwarsa),
-            'attempts' => 0,
-            'used_at' => $dipakai ? now()->modify($dipakai) : null,
-        ]);
-    }
-
-    public function test_kode_masuk_lama_dihapus_kode_aktif_tetap(): void
-    {
-        $lama = $this->kode('-3 days');
-        $terpakaiLama = $this->kode('-2 days', '-2 days');
-        $aktif = $this->kode('+5 minutes');
-        $terpakaiBaru = $this->kode('+5 minutes', '-1 minute');
-
-        $this->artisan('portal:bersihkan')->assertSuccessful();
-
-        $this->assertNull(LoginCode::find($lama->getKey()));
-        $this->assertNull(LoginCode::find($terpakaiLama->getKey()));
-        $this->assertNotNull(LoginCode::find($aktif->getKey()));
-        $this->assertNotNull(LoginCode::find($terpakaiBaru->getKey()));
-    }
 
     public function test_percobaan_penautan_lebih_dari_30_hari_dihapus(): void
     {

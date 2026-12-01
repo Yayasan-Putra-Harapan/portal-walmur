@@ -36,8 +36,8 @@ export const YAYASAN = {
 
     // urutan sungguhan, jadi diberi nomor
     langkah: [
-        { judul: 'Masuk dengan email', isi: 'Gunakan email wali yang terdaftar di sekolah. Portal tidak memakai kata sandi.' },
-        { judul: 'Ketik kode dari email', isi: 'Kode 6 digit dikirim ke email Anda dan berlaku 10 menit.' },
+        { judul: 'Siapkan akun wali', isi: 'Email dan kata sandi wali diberikan oleh sekolah. Akun yang sama dipakai di portal ini.' },
+        { judul: 'Masuk ke portal', isi: 'Klik Masuk, pilih Wali murid, lalu isi email dan kata sandi.' },
         { judul: 'Tautkan anak', isi: 'Masukkan NIK anak di menu Data Anak. Ulangi untuk setiap anak.' },
     ],
 

@@ -17,20 +17,20 @@ class CoreClientTest extends TestCase
         config(['services.core.url' => 'http://core.test', 'services.core.token' => 'token-uji']);
     }
 
-    public function test_wali_ditemukan_dari_email(): void
+    public function test_autentikasi_wali_berhasil_hanya_mengambil_kunci_yang_dikenal(): void
     {
         Http::fake(['*' => Http::response(['guardian_id' => 'G-001', 'nama' => 'Budi', 'ekstra' => 'x'], 200)]);
 
-        $hasil = app(CoreClient::class)->cariWaliDariEmail('wali.satu@example.test');
+        $hasil = app(CoreClient::class)->autentikasiWali('wali.satu@example.test', 'rahasia');
 
         $this->assertSame(['guardian_id' => 'G-001', 'nama' => 'Budi'], $hasil);
     }
 
-    public function test_email_tidak_terdaftar_mengembalikan_null(): void
+    public function test_kata_sandi_salah_mengembalikan_null(): void
     {
-        Http::fake(['*' => Http::response(['kode' => 'tidak_ditemukan'], 404)]);
+        Http::fake(['*' => Http::response(['kode' => 'kredensial_salah'], 401)]);
 
-        $this->assertNull(app(CoreClient::class)->cariWaliDariEmail('x@example.test'));
+        $this->assertNull(app(CoreClient::class)->autentikasiWali('x@example.test', 'salah'));
     }
 
     public function test_nik_dikirim_lewat_body_dan_bukan_url(): void
@@ -69,7 +69,7 @@ class CoreClientTest extends TestCase
         Http::fake(fn () => throw new ConnectionException('timeout'));
 
         $this->expectException(SumberTidakTersedia::class);
-        app(CoreClient::class)->cariWaliDariEmail('wali.satu@example.test');
+        app(CoreClient::class)->autentikasiWali('wali.satu@example.test', 'rahasia');
     }
 
     public function test_core_menjawab_500_menghasilkan_exception(): void
@@ -77,6 +77,6 @@ class CoreClientTest extends TestCase
         Http::fake(['*' => Http::response([], 500)]);
 
         $this->expectException(SumberTidakTersedia::class);
-        app(CoreClient::class)->cariWaliDariEmail('wali.satu@example.test');
+        app(CoreClient::class)->autentikasiWali('wali.satu@example.test', 'rahasia');
     }
 }

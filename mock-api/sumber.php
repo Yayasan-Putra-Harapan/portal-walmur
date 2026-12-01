@@ -30,6 +30,14 @@ function jawab(int $status, array $isi): never
 
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
+// Cek koneksi dari portal: GET /{sumber}/api/v1/status (tetap memeriksa token)
+if (preg_match('#^/(sia|lms|keuangan|siboard)/api/v1/status$#', $path, $s)) {
+    if (! hash_equals('Bearer '.TOKEN[$s[1]], $_SERVER['HTTP_AUTHORIZATION'] ?? '')) {
+        jawab(401, ['kode' => 'tidak_berwenang']);
+    }
+    jawab(200, ['status' => 'ok', 'layanan' => $s[1]]);
+}
+
 if (! preg_match('#^/(sia|lms|keuangan|siboard)/api/v1/siswa/([A-Za-z0-9-]+)/([a-z]+)$#', $path, $m)
     || JENIS[$m[1]] !== $m[3]) {
     jawab(404, ['kode' => 'rute_tidak_ada']);

@@ -2,17 +2,18 @@
 
 namespace Tests\Feature;
 
-use App\Mail\KodeMasuk;
-use App\Models\LoginCode;
+use App\Models\AuditLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class MasukWaliTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const SANDI = 'SandiRahasia#2026';
 
     protected function setUp(): void
     {
@@ -20,95 +21,121 @@ class MasukWaliTest extends TestCase
         config(['services.core.url' => 'http://core.test', 'services.core.token' => 'token-uji']);
     }
 
-    private function kodeAktif(string $kode = '123456', array $ubah = []): LoginCode
+    private function masuk(string $email = 'wali.satu@example.test', string $sandi = self::SANDI)
     {
-        return LoginCode::create(array_merge([
-            'core_guardian_id' => 'G-001',
-            'code_hash' => Hash::make($kode),
-            'expires_at' => now()->addMinutes(10),
-        ], $ubah));
+        return $this->post('/masuk', ['email' => $email, 'password' => $sandi]);
     }
 
-    private function sesiMasuk(): array
+    public function test_halaman_masuk_tampil(): void
     {
-        return ['masuk' => ['email' => 'wali.satu@example.test', 'guardian_id' => 'G-001']];
+        $this->get('/masuk')->assertOk();
     }
 
-    public function test_email_terdaftar_dan_tidak_terdaftar_dijawab_sama(): void
+    public function test_kata_sandi_benar_membuat_sesi_wali(): void
     {
-        Mail::fake();
-        Http::fake(['*' => Http::sequence()
-            ->push(['guardian_id' => 'G-001', 'nama' => 'Budi'], 200)
-            ->push(['kode' => 'tidak_ditemukan'], 404)]);
+        Http::fake(['*' => Http::response(['guardian_id' => 'G-001', 'nama' => 'Budi'], 200)]);
 
-        $this->post('/masuk/kode', ['email' => 'wali.satu@example.test'])->assertRedirect('/masuk/verifikasi');
-        $this->post('/masuk/kode', ['email' => 'orang.lain@example.test'])->assertRedirect('/masuk/verifikasi');
-
-        Mail::assertSent(KodeMasuk::class, 1);
-        $this->assertDatabaseCount('login_codes', 1);
-    }
-
-    public function test_kode_benar_membuat_sesi_wali(): void
-    {
-        $kode = $this->kodeAktif();
-
-        $this->withSession($this->sesiMasuk())
-            ->post('/masuk/verifikasi', ['kode' => '123456'])
-            ->assertRedirect('/beranda');
+        $this->masuk()->assertRedirect('/beranda');
 
         $this->assertAuthenticated('wali');
         $this->assertDatabaseHas('wali_users', ['core_guardian_id' => 'G-001']);
-        $this->assertNotNull($kode->fresh()->used_at);
+        $this->assertDatabaseHas('audit_log', ['aksi' => 'masuk', 'hasil' => 'berhasil']);
     }
 
-    public function test_kode_yang_sudah_dipakai_ditolak(): void
+    public function test_email_dan_sandi_diteruskan_ke_core_lewat_body(): void
     {
-        $this->kodeAktif('123456', ['used_at' => now()]);
+        Http::fake(['*' => Http::response(['guardian_id' => 'G-001', 'nama' => 'Budi'], 200)]);
 
-        $this->withSession($this->sesiMasuk())
-            ->post('/masuk/verifikasi', ['kode' => '123456'])
-            ->assertSessionHasErrors('kode');
+        $this->masuk('Wali.Satu@Example.test ');
 
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST'
+            && str_ends_with($r->url(), '/api/v1/wali/autentikasi')
+            && $r->hasHeader('Authorization', 'Bearer token-uji')
+            && $r['email'] === 'wali.satu@example.test'
+            && $r['password'] === self::SANDI
+            && ! str_contains($r->url(), self::SANDI));
+    }
+
+    public function test_kata_sandi_salah_ditolak_dengan_pesan_umum(): void
+    {
+        Http::fake(['*' => Http::response(['kode' => 'kredensial_salah'], 401)]);
+
+        $this->masuk()->assertSessionHasErrors(['email' => 'Email atau kata sandi salah.']);
+
+        $this->assertGuest('wali');
+        $this->assertDatabaseCount('wali_users', 0);
+        $this->assertDatabaseHas('audit_log', ['aksi' => 'masuk', 'hasil' => 'gagal']);
+    }
+
+    public function test_akun_nonaktif_di_core_dijawab_sama_dengan_sandi_salah(): void
+    {
+        Http::fake(['*' => Http::response(['kode' => 'akun_nonaktif'], 403)]);
+
+        $this->masuk()->assertSessionHasErrors(['email' => 'Email atau kata sandi salah.']);
         $this->assertGuest('wali');
     }
 
-    public function test_kode_kedaluwarsa_ditolak(): void
+    public function test_core_mati_tidak_dihitung_sebagai_percobaan_gagal(): void
     {
-        $this->kodeAktif('123456', ['expires_at' => now()->subMinute()]);
+        Http::fake(fn () => throw new ConnectionException('timeout'));
 
-        $this->withSession($this->sesiMasuk())
-            ->post('/masuk/verifikasi', ['kode' => '123456'])
-            ->assertSessionHasErrors('kode');
+        foreach (range(1, 6) as $i) {
+            $this->masuk()->assertSessionHasErrors([
+                'email' => 'Layanan sedang tidak dapat dihubungi. Silakan coba lagi nanti.',
+            ]);
+        }
 
         $this->assertGuest('wali');
+        $this->assertSame(0, AuditLog::where('hasil', 'gagal')->count());
     }
 
-    public function test_lima_kali_salah_menghanguskan_kode(): void
+    public function test_lima_kali_salah_mengunci_sementara_tanpa_bertanya_ke_core(): void
     {
-        $this->kodeAktif();
+        Http::fake(['*' => Http::response(['kode' => 'kredensial_salah'], 401)]);
 
         foreach (range(1, 5) as $i) {
-            $this->withSession($this->sesiMasuk())
-                ->post('/masuk/verifikasi', ['kode' => '000000'])
-                ->assertSessionHasErrors('kode');
+            $this->masuk()->assertSessionHasErrors(['email' => 'Email atau kata sandi salah.']);
         }
 
-        $this->withSession($this->sesiMasuk())
-            ->post('/masuk/verifikasi', ['kode' => '123456'])
-            ->assertSessionHasErrors('kode');
+        $this->masuk()->assertSessionHasErrors('email');
+        $this->assertStringContainsString('Terlalu banyak percobaan', session('errors')->first('email'));
 
+        Http::assertSentCount(5);
+    }
+
+    public function test_respons_core_tanpa_guardian_id_ditolak(): void
+    {
+        Http::fake(['*' => Http::response(['nama' => 'Budi'], 200)]);
+
+        $this->masuk()->assertSessionHasErrors('email');
         $this->assertGuest('wali');
     }
 
-    public function test_permintaan_kode_dibatasi_tiga_kali(): void
+    public function test_kata_sandi_tidak_tersimpan_di_database(): void
     {
-        Mail::fake();
-        Http::fake(['*' => Http::response(['kode' => 'tidak_ditemukan'], 404)]);
+        Http::fake(['*' => Http::response(['kode' => 'kredensial_salah'], 401)]);
 
-        foreach (range(1, 3) as $i) {
-            $this->post('/masuk/kode', ['email' => 'a@example.test'])->assertRedirect('/masuk/verifikasi');
-        }
+        $this->masuk();
 
-        $this->post('/masuk/kode', ['email' => 'a@example.test'])->assertSessionHasErrors('email');
+        $this->assertStringNotContainsString(self::SANDI, AuditLog::all()->toJson());
+    }
+
+    public function test_isian_kosong_ditolak_tanpa_memanggil_core(): void
+    {
+        Http::fake();
+
+        $this->post('/masuk', ['email' => '', 'password' => ''])->assertSessionHasErrors(['email', 'password']);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_keluar_mengakhiri_sesi(): void
+    {
+        Http::fake(['*' => Http::response(['guardian_id' => 'G-001', 'nama' => 'Budi'], 200)]);
+
+        $this->masuk();
+        $this->post('/keluar')->assertRedirect('/masuk');
+
+        $this->assertGuest('wali');
     }
 }

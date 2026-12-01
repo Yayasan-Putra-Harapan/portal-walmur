@@ -17,10 +17,8 @@ Route::get('/', fn () => Inertia::render('Landing', [
 ]))->name('landing');
 
 Route::middleware('guest:wali')->group(function () {
-    Route::get('/masuk', [MasukWaliController::class, 'formEmail'])->name('masuk');
-    Route::post('/masuk/kode', [MasukWaliController::class, 'mintaKode'])->name('masuk.kode');
-    Route::get('/masuk/verifikasi', [MasukWaliController::class, 'formVerifikasi'])->name('masuk.verifikasi');
-    Route::post('/masuk/verifikasi', [MasukWaliController::class, 'verifikasi'])->name('masuk.verifikasi.kirim');
+    Route::get('/masuk', [MasukWaliController::class, 'form'])->name('masuk');
+    Route::post('/masuk', [MasukWaliController::class, 'masuk'])->name('masuk.kirim');
 });
 
 Route::middleware('auth:wali')->group(function () {

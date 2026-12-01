@@ -224,6 +224,16 @@ class HumasTest extends TestCase
         $this->assertSame('selesai', $tiket->fresh()->status);
     }
 
+    public function test_webhook_tidak_memundurkan_status_tiket_selesai(): void
+    {
+        $tiket = $this->tiket(['humas_ticket_id' => 'HT-00001', 'status' => 'selesai']);
+
+        $this->webhook($this->payload($tiket, ['status' => 'diproses']))->assertOk();
+
+        $this->assertSame('selesai', $tiket->fresh()->status);
+        $this->assertSame(1, $tiket->pesan()->count()); // balasannya tetap tersimpan
+    }
+
     public function test_tanda_tangan_salah_ditolak_dan_tercatat(): void
     {
         $tiket = $this->tiket(['humas_ticket_id' => 'HT-00001']);

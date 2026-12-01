@@ -8,6 +8,7 @@
  *   POST /api/v1/tiket               -> buat tiket (201: ticket_id, msg_id)
  *   POST /api/v1/tiket/{id}/pesan    -> tambah pesan (201: msg_id)
  *   GET  /api/v1/tiket/{id}          -> lihat tiket yang tersimpan (untuk cek manual)
+ *   GET  /api/v1/status              -> cek koneksi
  *
  * Mode (mock-api/mode-humas.json): {"mode": ""} normal, "down" -> 503.
  * Data tersimpan di mock-api/humas-data.json supaya tahan restart.
@@ -46,6 +47,11 @@ $simpan = function () use (&$data, $dataFile): void {
 };
 
 $body = json_decode((string) file_get_contents('php://input'), true) ?: [];
+
+// --- cek koneksi dari portal ---
+if ($metode === 'GET' && $path === '/api/v1/status') {
+    $jawab(200, ['status' => 'ok', 'layanan' => 'humas']);
+}
 
 // --- buat tiket ---
 if ($metode === 'POST' && $path === '/api/v1/tiket') {

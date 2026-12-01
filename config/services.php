@@ -38,6 +38,8 @@ return [
     'core' => [
         'url' => env('CORE_API_URL'),
         'token' => env('CORE_API_TOKEN'),
+        'lupa_sandi_url' => env('CORE_LUPA_SANDI_URL'),
+        'status_path' => env('CORE_STATUS_PATH'),
     ],
 
     'sia' => [
@@ -60,7 +62,7 @@ return [
         'token' => env('SIBOARD_API_TOKEN'),
     ],
 
-        'humas' => [
+    'humas' => [
         'url' => env('HUMAS_API_URL'),
         'token' => env('HUMAS_API_TOKEN'),
         'webhook_secret' => env('HUMAS_WEBHOOK_SECRET'),
