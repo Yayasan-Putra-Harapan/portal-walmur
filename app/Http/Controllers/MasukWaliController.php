@@ -2,129 +2,92 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\KodeMasuk;
 use App\Models\AuditLog;
-use App\Models\LoginCode;
 use App\Models\WaliUser;
+use App\Services\DataAnakService;
 use App\Services\Sumber\CoreClient;
 use App\Services\Sumber\SumberTidakTersedia;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Masuk wali dengan email + kata sandi. Kata sandi diperiksa oleh Core Platform;
+ * portal hanya meneruskannya dan tidak menyimpan atau mencatatnya.
+ */
 class MasukWaliController extends Controller
 {
-    private const BATAS_PERMINTAAN = 3; // per 15 menit, per email dan per IP
-    private const BATAS_SALAH = 5;      // salah kode sebelum kode hangus
+    private const BATAS_AKUN = 5;  // kegagalan per email + IP
+    private const BATAS_IP = 20;   // kegagalan per IP (semua email)
+    private const JEDA = 900;      // 15 menit
 
-    public function formEmail(): Response
+    public function form(): Response
     {
-        return Inertia::render('Masuk/Email');
+        return Inertia::render('Masuk/Wali', [
+            'lupaSandi' => config('services.core.lupa_sandi_url'),
+        ]);
     }
 
-    public function mintaKode(Request $request, CoreClient $core): RedirectResponse
+    public function masuk(Request $request, CoreClient $core): RedirectResponse
     {
-        $data = $request->validate(['email' => ['required', 'email:rfc', 'max:254']]);
+        $data = $request->validate([
+            'email' => ['required', 'email:rfc', 'max:254'],
+            'password' => ['required', 'string', 'max:255'],
+        ], [
+            'email.required' => 'Email wajib diisi.',
+            'email.email' => 'Format email tidak valid.',
+            'password.required' => 'Kata sandi wajib diisi.',
+        ]);
+
         $email = Str::lower(trim($data['email']));
+        $kunciAkun = 'masuk-wali:'.sha1($email.'|'.$request->ip());
+        $kunciIp = 'masuk-wali-ip:'.sha1((string) $request->ip());
 
-        $kunci = ['kode-email:'.sha1($email), 'kode-ip:'.$request->ip()];
+        // Kunci memuat IP agar penyerang tidak bisa mengunci akun wali asli dari tempat lain.
+        foreach ([$kunciAkun => self::BATAS_AKUN, $kunciIp => self::BATAS_IP] as $kunci => $batas) {
+            if (RateLimiter::tooManyAttempts($kunci, $batas)) {
+                $menit = max(1, (int) ceil(RateLimiter::availableIn($kunci) / 60));
 
-        foreach ($kunci as $k) {
-            if (RateLimiter::tooManyAttempts($k, self::BATAS_PERMINTAAN)) {
                 throw ValidationException::withMessages([
-                    'email' => 'Terlalu banyak permintaan kode. Coba lagi dalam beberapa menit.',
+                    'email' => "Terlalu banyak percobaan. Coba lagi dalam {$menit} menit.",
                 ]);
             }
         }
-        foreach ($kunci as $k) {
-            RateLimiter::hit($k, 15 * 60);
-        }
 
         try {
-            $wali = $core->cariWaliDariEmail($email);
+            $hasil = $core->autentikasiWali($email, $data['password']);
         } catch (SumberTidakTersedia) {
+            // Gangguan Core bukan kesalahan wali: tidak dihitung sebagai percobaan gagal.
             throw ValidationException::withMessages([
                 'email' => 'Layanan sedang tidak dapat dihubungi. Silakan coba lagi nanti.',
             ]);
         }
 
-        if ($wali !== null) {
-            $kode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-
-            LoginCode::where('core_guardian_id', $wali['guardian_id'])->whereNull('used_at')->delete();
-            LoginCode::create([
-                'core_guardian_id' => $wali['guardian_id'],
-                'code_hash' => Hash::make($kode),
-                'expires_at' => now()->addMinutes(10),
-            ]);
-
-            Mail::to($email)->send(new KodeMasuk($kode, $wali['nama']));
-        }
-
-        // Jawaban selalu sama, terdaftar atau tidak.
-        $request->session()->put('masuk', [
-            'email' => $email,
-            'guardian_id' => $wali['guardian_id'] ?? null,
-        ]);
-
-        return redirect()->route('masuk.verifikasi');
-    }
-
-    public function formVerifikasi(Request $request): Response|RedirectResponse
-    {
-        $masuk = $request->session()->get('masuk');
-
-        if (! $masuk) {
-            return redirect()->route('masuk');
-        }
-
-        return Inertia::render('Masuk/Kode', ['email' => $masuk['email']]);
-    }
-
-    public function verifikasi(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['kode' => ['required', 'digits:6']]);
-        $masuk = $request->session()->get('masuk');
-
-        if (! $masuk) {
-            return redirect()->route('masuk');
-        }
-
-        $gagal = fn () => ValidationException::withMessages(['kode' => 'Kode salah atau sudah kedaluwarsa.']);
-
-        $kode = $masuk['guardian_id']
-            ? LoginCode::where('core_guardian_id', $masuk['guardian_id'])->whereNull('used_at')->latest('id')->first()
-            : null;
-
-        if (! $kode || $kode->expires_at->isPast() || $kode->attempts >= self::BATAS_SALAH) {
+        if ($hasil === null) {
+            RateLimiter::hit($kunciAkun, self::JEDA);
+            RateLimiter::hit($kunciIp, self::JEDA);
             $this->catat($request, 'gagal');
-            throw $gagal();
+
+            // Pesan sama untuk email tak terdaftar, kata sandi salah, maupun akun nonaktif.
+            throw ValidationException::withMessages(['email' => 'Email atau kata sandi salah.']);
         }
 
-        if (! Hash::check($data['kode'], $kode->code_hash)) {
-            $kode->increment('attempts');
-            $this->catat($request, 'gagal');
-            throw $gagal();
-        }
+        RateLimiter::clear($kunciAkun);
 
-        // Sekali pakai: hanya satu permintaan yang berhasil menandai kode terpakai.
-        if (LoginCode::whereKey($kode->id)->whereNull('used_at')->update(['used_at' => now()]) !== 1) {
-            throw $gagal();
-        }
-
-        $wali = WaliUser::firstOrCreate(['core_guardian_id' => $masuk['guardian_id']]);
+        $wali = WaliUser::firstOrCreate(['core_guardian_id' => $hasil['guardian_id']]);
         $wali->forceFill(['last_login_at' => now()])->save();
+
+        // Relasi anak dicocokkan ulang dengan Core pada pembukaan Data Anak berikutnya.
+        Cache::forget(DataAnakService::kunci($wali));
 
         Auth::guard('wali')->login($wali);
         $request->session()->regenerate();
-        $request->session()->forget('masuk');
 
         $this->catat($request, 'berhasil', $wali->id);
 

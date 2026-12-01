@@ -19,9 +19,12 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'flash' => [
-                'peranAdmin' => fn () => $request->user('admin')?->peran,
                 'status' => fn () => $request->session()->get('status'),
             ],
+            // Data ringkas admin yang sedang masuk, untuk sidebar LayoutAdmin
+            'peranAdmin' => fn () => $request->user('admin')?->peran,
+            'namaAdmin' => fn () => $request->user('admin')?->nama,
+            'jenjangAdmin' => fn () => $request->user('admin')?->jenjang,
         ];
     }
 }
