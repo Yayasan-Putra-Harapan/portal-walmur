@@ -37,7 +37,7 @@ function JudulBagian({ eyebrow, judul, isi, tengah = false }) {
 
 function PanelMasuk({ sesi }) {
     const [tab, setTab] = useState('wali')
-    const wali = useForm({ email: '' })
+    const wali = useForm({ email: '', password: '' })
     const admin = useForm({ email: '', password: '' })
 
     if (sesi.wali || sesi.admin) {
@@ -77,18 +77,28 @@ function PanelMasuk({ sesi }) {
                 <form
                     onSubmit={(e) => {
                         e.preventDefault()
-                        wali.post('/masuk/kode')
+                        wali.post('/masuk', { onFinish: () => wali.reset('password') })
                     }}
-                    className="mt-4 grid gap-3 md:grid-cols-[1fr_auto] md:items-end"
+                    className="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end"
                 >
                     <label className="block">
-                        <span className="mb-1 block text-xs font-medium text-pudar">Email wali yang terdaftar di sekolah</span>
+                        <span className="mb-1 block text-xs font-medium text-pudar">Email wali</span>
                         <input
                             type="email"
-                            autoComplete="email"
+                            autoComplete="username"
                             value={wali.data.email}
                             onChange={(e) => wali.setData('email', e.target.value)}
                             placeholder="nama@email.com"
+                            className={INPUT}
+                        />
+                    </label>
+                    <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-pudar">Kata sandi</span>
+                        <input
+                            type="password"
+                            autoComplete="current-password"
+                            value={wali.data.password}
+                            onChange={(e) => wali.setData('password', e.target.value)}
                             className={INPUT}
                         />
                     </label>
@@ -97,10 +107,12 @@ function PanelMasuk({ sesi }) {
                         disabled={wali.processing}
                         className="inline-flex items-center justify-center gap-2 rounded-lg bg-navy px-6 py-2.5 text-sm font-semibold text-white hover:bg-navy-tua disabled:opacity-60"
                     >
-                        {wali.processing ? 'Mengirim…' : 'Kirim kode masuk'}
-                        <Ikon nama="surat" className="size-4" tebal={2} />
+                        {wali.processing ? 'Memeriksa…' : 'Masuk'}
+                        <Ikon nama="kunci" className="size-4" tebal={2} />
                     </button>
-                    {wali.errors.email && <p className="text-sm text-red-700 md:col-span-2">{wali.errors.email}</p>}
+                    {(wali.errors.email || wali.errors.password) && (
+                        <p className="text-sm text-red-700 md:col-span-3">{wali.errors.email ?? wali.errors.password}</p>
+                    )}
                 </form>
             ) : (
                 <form

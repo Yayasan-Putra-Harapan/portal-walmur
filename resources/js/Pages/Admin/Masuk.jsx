@@ -68,7 +68,7 @@ export default function Masuk() {
             <p className="mt-8 text-sm text-pudar">
                 Wali murid?{' '}
                 <Link href="/masuk" className="font-semibold text-biru hover:underline">
-                    Masuk dengan email
+                    Masuk di sini
                 </Link>
             </p>
         </LayoutMasuk>
