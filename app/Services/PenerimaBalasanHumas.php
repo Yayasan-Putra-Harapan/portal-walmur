@@ -38,7 +38,11 @@ class PenerimaBalasanHumas
                 ]);
 
                 $baru = $status ?? ($tiket->status === Tiket::BARU ? Tiket::DIPROSES : $tiket->status);
-                $tiket->forceFill(['status' => $baru])->save();
+
+                // Status hanya boleh maju (baru → diproses → selesai), juga lewat webhook.
+                if ((self::URUTAN[$baru] ?? 0) > (self::URUTAN[$tiket->status] ?? 0)) {
+                    $tiket->forceFill(['status' => $baru])->save();
+                }
                 $tiket->touch();
             });
         } catch (QueryException $e) {
