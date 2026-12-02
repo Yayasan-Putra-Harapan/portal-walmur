@@ -262,4 +262,16 @@ class AgregatorAnakTest extends TestCase
         $this->assertArrayNotHasKey('rahasia', $data);
         $this->assertArrayNotHasKey('student_id', $data);
     }
+
+    public function test_sumber_belum_dikonfigurasi_menghasilkan_error_tanpa_crash(): void
+    {
+        config(['services.sia.url' => null, 'services.keuangan.token' => null]);
+        Http::fake();
+
+        $hasil = app(AgregatorAnak::class)->ambil($this->tautan());
+
+        $this->assertSame('error', $hasil['akademik']->status);
+        $this->assertSame('error', $hasil['spp']->status);
+        Http::assertNothingSent();
+    }
 }

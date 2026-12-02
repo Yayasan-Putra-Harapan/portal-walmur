@@ -53,13 +53,34 @@ class AgregatorAnak
             }
         }
 
-        $respons = $this->kirim($tautan, $perlu);
+        $respons = [];
+        $siap = [];
 
-        // Satu kali ulang, hanya untuk yang gagal karena koneksi atau galat server (bukan 4xx).
-        $ulang = array_keys(array_filter($respons, fn ($r) => $this->bisaDiulang($r)));
+        foreach ($perlu as $j) {
+            $sumber = KontrakSumber::untuk($j)['sumber'];
+            $url = config("services.{$sumber}.url");
+            $token = config("services.{$sumber}.token");
 
-        if ($ulang !== []) {
-            $respons = array_merge($respons, $this->kirim($tautan, $ulang));
+            if (! is_string($url) || $url === '' || ! is_string($token) || $token === '') {
+                $respons[$j] = new SumberTidakTersedia('konfigurasi_belum_lengkap');
+            } else {
+                $siap[] = $j;
+            }
+        }
+
+        if ($siap !== []) {
+            $respons = array_merge($respons, $this->kirim($tautan, $siap));
+
+            // Satu kali ulang, hanya untuk yang gagal karena koneksi atau galat server (bukan 4xx).
+            $ulang = array_keys(array_filter(
+                $respons,
+                fn ($r, $k) => in_array($k, $siap, true) && $this->bisaDiulang($r),
+                ARRAY_FILTER_USE_BOTH,
+            ));
+
+            if ($ulang !== []) {
+                $respons = array_merge($respons, $this->kirim($tautan, $ulang));
+            }
         }
 
         foreach ($perlu as $j) {
@@ -137,6 +158,10 @@ class AgregatorAnak
     /** Memeriksa respons sumber sebelum dipakai (API10). Melempar SumberTidakTersedia bila tidak layak. */
     private function urai(string $jenis, string $studentId, mixed $respons): array
     {
+        if ($respons instanceof SumberTidakTersedia) {
+            throw $respons;
+        }
+
         if (! $respons instanceof Response) {
             throw new SumberTidakTersedia('tidak_terhubung');
         }
