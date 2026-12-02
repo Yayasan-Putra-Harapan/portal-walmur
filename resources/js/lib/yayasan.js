@@ -10,8 +10,8 @@ export const YAYASAN = {
     skrip: 'Tumbuh Bersama',
     deskripsi:
         'Pantau nilai, presensi, dan SPP anak, baca pengumuman sekolah, dan sampaikan keluhan ke Humas dari PAUD sampai SMA.',
-
-    fotoHero: '/images/pemandangan.gif',
+    logo: '/images/logo.png',
+    fotoHero: '/images/landing.jpg',
     fotoAjakan: '/images/ajakan.jpg',
 
     sorotan: [
@@ -28,10 +28,10 @@ export const YAYASAN = {
     ],
 
     jenjang: [
-        { nama: 'PAUD', label: 'Usia dini', foto: '/images/jenjang-paud.jpg', isi: 'Capaian perkembangan anak dan jadwal kegiatan mingguan.' },
-        { nama: 'SD', label: 'Sekolah dasar', foto: '/images/jenjang-sd.jpg', isi: 'Nilai UTS dan UAS, presensi, kedisiplinan, dan rapor.' },
-        { nama: 'SMP', label: 'Asrama tersedia', foto: '/images/jenjang-smp.jpg', isi: 'Akademik, SPP, dan kegiatan asrama bagi siswa berasrama.' },
-        { nama: 'SMA', label: 'Asrama tersedia', foto: '/images/jenjang-sma.jpg', isi: 'Akademik, SPP, dan kegiatan asrama bagi siswa berasrama.' },
+        { nama: 'PAUD', label: 'Usia dini', foto: '/images/paud.jpg', isi: 'Capaian perkembangan anak dan jadwal kegiatan mingguan.' },
+        { nama: 'SD', label: 'Sekolah dasar', foto: '/images/logosd.jpg', isi: 'Nilai UTS dan UAS, presensi, kedisiplinan, dan rapor.' },
+        { nama: 'SMP', label: 'Asrama tersedia', foto: '/images/logosmp.jpg', isi: 'Akademik, SPP, dan kegiatan asrama bagi siswa berasrama.' },
+        { nama: 'SMA', label: 'Asrama tersedia', foto: '/images/logosma.jpg', isi: 'Akademik, SPP, dan kegiatan asrama bagi siswa berasrama.' },
     ],
 
     // urutan sungguhan, jadi diberi nomor
