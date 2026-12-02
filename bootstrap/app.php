@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ['middleware' => ['web', 'auth:wali']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
+    $middleware->trustProxies(at: '*');
     $middleware->web(append: [HandleInertiaRequests::class]);
 
     // Area /admin memakai guard admin dan halaman masuknya sendiri.

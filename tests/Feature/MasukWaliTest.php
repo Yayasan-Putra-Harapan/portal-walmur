@@ -154,4 +154,17 @@ class MasukWaliTest extends TestCase
 
         $this->assertGuest('wali');
     }
+
+    public function test_login_di_belakang_proxy_https_mengarahkan_ke_https(): void
+    {
+        Http::fake(['*' => Http::response($this->loginMdmSukses(), 200)]);
+
+        $this->withHeaders([
+            'X-Forwarded-Proto' => 'https',
+            'X-Forwarded-Host' => 'walimurid.putraharapan.my.id',
+        ])->post('/masuk', [
+            'email' => 'wali.satu@example.test',
+            'password' => self::SANDI,
+        ])->assertRedirect('https://walimurid.putraharapan.my.id/beranda');
+    }
 }
