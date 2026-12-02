@@ -12,7 +12,7 @@ export const YAYASAN = {
         'Pantau nilai, presensi, dan SPP anak, baca pengumuman sekolah, dan sampaikan keluhan ke Humas dari PAUD sampai SMA.',
     logo: '/images/logo.png',
     fotoHero: '/images/landing.jpg',
-    fotoAjakan: '/images/ajakan.jpg',
+    fotoAjakan: '/images/landing.jpg',
 
     sorotan: [
         { ikon: 'toga', judul: 'Empat jenjang', isi: 'PAUD sampai SMA' },
