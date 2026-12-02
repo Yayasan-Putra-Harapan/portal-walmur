@@ -11,6 +11,7 @@ export const YAYASAN = {
     deskripsi:
         'Pantau nilai, presensi, dan SPP anak, baca pengumuman sekolah, dan sampaikan keluhan ke Humas dari PAUD sampai SMA.',
     logo: '/images/logo.png',
+    logoPutih: '/images/logoputih.png',
     fotoHero: '/images/landing.jpg',
     fotoAjakan: '/images/landing.jpg',
 
