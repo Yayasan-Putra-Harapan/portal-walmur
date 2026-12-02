@@ -29,6 +29,8 @@ class CekKoneksiTest extends TestCase
             ->assertSuccessful();
 
         Http::assertSentCount(6);
+        Http::assertSent(fn (Request $r) => $r->url() === 'http://core.test/api/v1/units'
+            && $r->hasHeader('Authorization', 'Bearer token-core'));
         Http::assertSent(fn (Request $r) => $r->url() === 'http://sia.test/api/v1/status'
             && $r->hasHeader('Authorization', 'Bearer token-sia'));
     }

@@ -55,7 +55,14 @@ class BerandaWaliTest extends TestCase
 
     private function profil(string $id, string $jenjang, string $nama): array
     {
-        return ['student_id' => $id, 'nama' => $nama, 'jenjang' => $jenjang, 'kelas' => '4A', 'status_asrama' => false];
+        return [
+            'id' => $id,
+            'nama_lengkap' => $nama,
+            'status' => 'aktif',
+            'unit' => ['jenjang' => $jenjang, 'nama_unit' => $jenjang],
+            'kelas' => '4A',
+            'status_asrama' => false,
+        ];
     }
 
     /**
@@ -69,7 +76,9 @@ class BerandaWaliTest extends TestCase
             $host = parse_url($url, PHP_URL_HOST);
 
             if ($host === 'core.test') {
-                return Http::response(['anak' => $profil]);
+                $data = array_map(fn ($p) => $p + ['orang_tua_id' => $req['orang_tua_id']], $profil);
+
+                return Http::response(['data' => $data, 'meta' => ['current_page' => 1, 'last_page' => 1]]);
             }
 
             if (in_array($host, $mati, true)) {

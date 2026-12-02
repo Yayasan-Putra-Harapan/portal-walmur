@@ -48,7 +48,15 @@ class HalamanAnakTest extends TestCase
     // Profil dari Core. Jenjang dan asrama harus sama dengan tautan, karena verifikasi ulang memperbaruinya.
     private function profil(string $id = 'S-101', string $jenjang = 'SD', bool $asrama = false, string $nama = 'Ani Santoso'): array
     {
-        return ['student_id' => $id, 'nama' => $nama, 'jenjang' => $jenjang, 'kelas' => '4A', 'status_asrama' => $asrama];
+        return [
+            'id' => $id,
+            'nama_lengkap' => $nama,
+            'orang_tua_id' => 'G-001',
+            'status' => 'aktif',
+            'unit' => ['jenjang' => $jenjang, 'nama_unit' => $jenjang],
+            'kelas' => '4A',
+            'status_asrama' => $asrama,
+        ];
     }
 
     private function akademik(string $id): array
@@ -95,7 +103,7 @@ class HalamanAnakTest extends TestCase
     private function fakeSemua(string $id, array $profil, array $lebihDulu = []): void
     {
         Http::fake($lebihDulu + [
-            'core.test/*' => Http::response(['anak' => $profil]),
+            'core.test/*' => Http::response(['data' => $profil, 'meta' => ['current_page' => 1, 'last_page' => 1]]),
             'sia.test/*' => Http::response($this->akademik($id)),
             'lms.test/*' => Http::response($this->perkembangan($id)),
             'keuangan.test/*' => Http::response($this->spp($id)),
@@ -155,10 +163,10 @@ class HalamanAnakTest extends TestCase
         $sd = $this->tautan($wali, 'S-101', 'SD', false);
         $smp = $this->tautan($wali, 'S-102', 'SMP', true);
         Http::fake([
-            'core.test/*' => Http::response(['anak' => [
+            'core.test/*' => Http::response(['data' => [
                 $this->profil('S-101'),
                 $this->profil('S-102', 'SMP', true, 'Doni Santoso'),
-            ]]),
+            ], 'meta' => ['current_page' => 1, 'last_page' => 1]]),
             'siboard.test/*' => Http::response($this->asrama('S-102')),
         ]);
 

@@ -5,71 +5,189 @@ namespace App\Services\Sumber;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 
 class CoreClient
 {
-    private const JENJANG = ['PAUD', 'SD', 'SMP', 'SMA'];
-    private const KUNCI_ANAK = ['student_id', 'nama', 'jenjang', 'kelas', 'status_asrama'];
+    private const MAKS_HALAMAN = 100;
 
     /**
-     * Cek email + kata sandi wali ke Core Platform. Kata sandi hanya diteruskan,
-     * tidak pernah disimpan atau dicatat portal.
+     * Cek email + kata sandi wali ke MDM (POST /api/v1/auth/login). Kata sandi hanya
+     * diteruskan, tidak pernah disimpan atau dicatat portal.
      *
-     * @return array{guardian_id: string, nama: string}|null null bila email/kata sandi salah
+     * @return array{guardian_id: string, nama: string}|null null bila kredensial salah, nonaktif, atau bukan akun wali
      */
     public function autentikasiWali(string $email, string $password): ?array
     {
-        $respons = $this->kirim('/api/v1/wali/autentikasi', ['email' => $email, 'password' => $password]);
+        $respons = $this->kirimTanpaToken('/api/v1/auth/login', [
+            'login' => $email,
+            'password' => $password,
+            'device_name' => 'portal-walmur',
+        ]);
 
-        // 401 = kredensial salah, 403 = akun wali dinonaktifkan di Core. Keduanya dijawab sama.
+        // 401 = kredensial salah, 403 = akun dinonaktifkan di MDM. Keduanya dijawab sama.
         if (in_array($respons->status(), [401, 403], true)) {
             return null;
         }
 
-        $data = Arr::only($this->isi($respons, ['guardian_id', 'nama']), ['guardian_id', 'nama']);
+        if (! $respons->successful()) {
+            throw new SumberTidakTersedia('Core Platform menjawab status '.$respons->status().'.');
+        }
 
-        if (! is_string($data['guardian_id']) || $data['guardian_id'] === '' || strlen($data['guardian_id']) > 64
-            || ! is_string($data['nama'])) {
+        $json = $respons->json();
+        $user = is_array($json) ? ($json['data']['user'] ?? null) : null;
+
+        if (! is_array($user) || ! array_key_exists('orang_tua_id', $user)) {
+            throw new SumberTidakTersedia('Respons Core Platform tidak lengkap.');
+        }
+
+        // Akun nonaktif atau akun selain orang tua/wali tidak diizinkan masuk portal wali.
+        if (($user['is_aktif'] ?? true) === false || $user['orang_tua_id'] === null || $user['orang_tua_id'] === '') {
+            return null;
+        }
+
+        $guardianId = (string) $user['orang_tua_id'];
+        $nama = $user['name'] ?? null;
+
+        if (strlen($guardianId) > 64 || ! is_string($nama)) {
             throw new SumberTidakTersedia('Respons Core Platform tidak sesuai skema.');
         }
 
-        return $data;
+        $this->cabutTokenSementara($json['data']['token'] ?? null);
+
+        return [
+            'guardian_id' => $guardianId,
+            'nama' => $nama,
+        ];
     }
 
     /** @return array{student_id: string, nama: string, jenjang: string, kelas: string, status_asrama: bool}|null */
     public function verifikasiAnak(string $guardianId, string $nik): ?array
     {
-        $respons = $this->kirim('/api/v1/wali/'.rawurlencode($guardianId).'/verifikasi-anak', ['nik' => $nik]);
+        $hasil = $this->ambilSiswa($guardianId, ['nik' => $nik], $nik);
 
-        if ($respons->status() === 404) {
-            return null;
-        }
-
-        return $this->periksaAnak($this->isi($respons));
+        return $hasil[0] ?? null;
     }
 
-    /** Semua anak yang berelasi dengan wali ini di Core Platform. */
+    /** Semua anak aktif yang berelasi dengan wali ini di MDM. */
     public function daftarAnak(string $guardianId): array
     {
-        $respons = $this->dapatkan('/api/v1/wali/'.rawurlencode($guardianId).'/anak');
-        $data = $this->isi($respons, ['anak']);
+        return $this->ambilSiswa($guardianId);
+    }
 
-        if (! is_array($data['anak'])) {
+    private function ambilSiswa(string $guardianId, array $query = [], ?string $nik = null): array
+    {
+        $daftar = [];
+        $halaman = 1;
+
+        do {
+            $respons = $this->dapatkan('/api/v1/siswa', array_merge($query, [
+                'orang_tua_id' => $guardianId,
+                'per_page' => 100,
+                'page' => $halaman,
+            ]));
+
+            if (! $respons->successful()) {
+                throw new SumberTidakTersedia('Core Platform menjawab status '.$respons->status().'.');
+            }
+
+            $json = $respons->json();
+            $items = is_array($json) ? ($json['data'] ?? null) : null;
+
+            if (! is_array($items)) {
+                throw new SumberTidakTersedia('Respons Core Platform tidak lengkap.');
+            }
+
+            foreach ($items as $siswa) {
+                if (! is_array($siswa)) {
+                    throw new SumberTidakTersedia('Respons Core Platform tidak lengkap.');
+                }
+
+                if ((string) ($siswa['orang_tua_id'] ?? '') !== $guardianId) {
+                    continue;
+                }
+
+                if (($siswa['status'] ?? 'aktif') !== 'aktif') {
+                    continue;
+                }
+
+                if ($nik !== null && (string) ($siswa['nik'] ?? '') !== $nik) {
+                    continue;
+                }
+
+                $daftar[] = $this->petakanSiswa($siswa);
+
+                if ($nik !== null) {
+                    return $daftar;
+                }
+            }
+
+            $halamanAkhir = (int) ($json['meta']['last_page'] ?? 1);
+            $halaman++;
+        } while ($halaman <= $halamanAkhir && $halaman <= self::MAKS_HALAMAN);
+
+        return $daftar;
+    }
+
+    /** @return array{student_id: string, nama: string, jenjang: string, kelas: string, status_asrama: bool} */
+    private function petakanSiswa(array $siswa): array
+    {
+        $id = $siswa['id'] ?? null;
+        $nama = $siswa['nama_lengkap'] ?? $siswa['nama'] ?? null;
+        $unit = is_array($siswa['unit'] ?? null) ? $siswa['unit'] : [];
+        $unitJenjang = strtoupper((string) ($unit['jenjang'] ?? $siswa['jenjang'] ?? ''));
+        $namaUnit = (string) ($unit['nama_unit'] ?? '');
+
+        if ((! is_int($id) && ! is_string($id)) || (string) $id === '' || ! is_string($nama)) {
             throw new SumberTidakTersedia('Respons Core Platform tidak lengkap.');
         }
 
-        return array_map(fn ($anak) => $this->periksaAnak($anak), array_values($data['anak']));
+        $jenjang = match ($unitJenjang) {
+            'TPA', 'PG', 'TK', 'PAUD' => 'PAUD',
+            'SD' => 'SD',
+            'SMP' => 'SMP',
+            'SMA' => 'SMA',
+            'BOARDING' => str_contains(strtoupper($namaUnit), 'SMA') ? 'SMA' : 'SMP',
+            default => throw new SumberTidakTersedia('Respons Core Platform tidak sesuai skema.'),
+        };
+
+        $statusAsrama = is_bool($siswa['status_asrama'] ?? null)
+            ? $siswa['status_asrama']
+            : ($unitJenjang === 'BOARDING');
+
+        $kelas = match (true) {
+            is_string($siswa['kelas'] ?? null) => $siswa['kelas'],
+            is_string($siswa['kelas']['nama_kelas'] ?? null) => $siswa['kelas']['nama_kelas'],
+            default => '',
+        };
+
+        return [
+            'student_id' => (string) $id,
+            'nama' => $nama,
+            'jenjang' => $jenjang,
+            'kelas' => $kelas,
+            'status_asrama' => $statusAsrama,
+        ];
+    }
+
+    private function baseUrl(): string
+    {
+        $url = config('services.core.url');
+
+        // Konfigurasi kosong dianggap layanan tidak tersedia, bukan error 500.
+        if (! is_string($url) || $url === '') {
+            throw new SumberTidakTersedia('Konfigurasi Core Platform belum lengkap.');
+        }
+
+        return rtrim($url, '/');
     }
 
     private function http(): PendingRequest
     {
-        $url = config('services.core.url');
+        $url = $this->baseUrl();
         $token = config('services.core.token');
 
-        // Konfigurasi kosong dianggap layanan tidak tersedia, bukan error 500.
-        if (! is_string($url) || $url === '' || ! is_string($token) || $token === '') {
+        if (! is_string($token) || $token === '') {
             throw new SumberTidakTersedia('Konfigurasi Core Platform belum lengkap.');
         }
 
@@ -80,55 +198,44 @@ class CoreClient
             ->timeout(8);
     }
 
-    // POST tidak diulang otomatis (blueprint hanya mengulang GET).
-    private function kirim(string $path, array $body): Response
+    private function kirimTanpaToken(string $path, array $body): Response
     {
         try {
-            return $this->http()->post($path, $body);
+            return Http::baseUrl($this->baseUrl())
+                ->acceptJson()
+                ->connectTimeout(5)
+                ->timeout(8)
+                ->post($path, $body);
         } catch (ConnectionException $e) {
             throw new SumberTidakTersedia('Core Platform tidak dapat dihubungi.', 0, $e);
         }
     }
 
     // GET diulang satu kali bila gagal (total dua percobaan).
-    private function dapatkan(string $path): Response
+    private function dapatkan(string $path, array $query = []): Response
     {
         try {
-            return $this->http()->retry(2, 200, throw: false)->get($path);
+            return $this->http()->retry(2, 200, throw: false)->get($path, $query);
         } catch (ConnectionException $e) {
             throw new SumberTidakTersedia('Core Platform tidak dapat dihubungi.', 0, $e);
         }
     }
 
-    private function isi(Response $respons, array $kunci = []): array
+    private function cabutTokenSementara(mixed $token): void
     {
-        if (! $respons->successful()) {
-            throw new SumberTidakTersedia('Core Platform menjawab status '.$respons->status().'.');
+        if (! is_string($token) || $token === '') {
+            return;
         }
 
-        $data = $respons->json();
-
-        if (! is_array($data) || count(array_diff($kunci, array_keys($data))) > 0) {
-            throw new SumberTidakTersedia('Respons Core Platform tidak lengkap.');
+        try {
+            Http::baseUrl($this->baseUrl())
+                ->withToken($token)
+                ->acceptJson()
+                ->connectTimeout(2)
+                ->timeout(3)
+                ->post('/api/v1/auth/logout');
+        } catch (\Throwable) {
+            // Penutupan token sementara bersifat best-effort.
         }
-
-        return $data;
-    }
-
-    private function periksaAnak(mixed $anak): array
-    {
-        if (! is_array($anak) || count(array_diff(self::KUNCI_ANAK, array_keys($anak))) > 0) {
-            throw new SumberTidakTersedia('Respons Core Platform tidak lengkap.');
-        }
-
-        $anak = Arr::only($anak, self::KUNCI_ANAK);
-
-        if (! is_string($anak['student_id']) || $anak['student_id'] === ''
-            || ! in_array($anak['jenjang'], self::JENJANG, true)
-            || ! is_bool($anak['status_asrama'])) {
-            throw new SumberTidakTersedia('Respons Core Platform tidak sesuai skema.');
-        }
-
-        return $anak;
     }
 }

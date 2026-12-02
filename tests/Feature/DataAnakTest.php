@@ -43,9 +43,18 @@ class DataAnakTest extends TestCase
         ]);
     }
 
-    private function profil(string $id = 'S-101', string $nama = 'Ani Santoso'): array
+    private function profil(string $id = 'S-101', string $nama = 'Ani Santoso', string $guardianId = 'G-001', string $nik = self::NIK): array
     {
-        return ['student_id' => $id, 'nama' => $nama, 'jenjang' => 'SD', 'kelas' => '4A', 'status_asrama' => false];
+        return [
+            'id' => $id,
+            'nik' => $nik,
+            'nama_lengkap' => $nama,
+            'orang_tua_id' => $guardianId,
+            'status' => 'aktif',
+            'unit' => ['jenjang' => 'SD', 'nama_unit' => 'SD Putra Harapan'],
+            'kelas' => '4A',
+            'status_asrama' => false,
+        ];
     }
 
     public function test_halaman_data_anak_butuh_login(): void
@@ -56,7 +65,7 @@ class DataAnakTest extends TestCase
     public function test_nik_cocok_menyimpan_tautan_dan_nik_tidak_tersimpan_di_mana_pun(): void
     {
         $wali = $this->wali();
-        Http::fake(['*' => Http::response($this->profil(), 200)]);
+        Http::fake(['*' => Http::response(['data' => [$this->profil()], 'meta' => ['current_page' => 1, 'last_page' => 1]], 200)]);
 
         $this->actingAs($wali, 'wali')
             ->post('/anak/tautkan', ['nik' => self::NIK])
@@ -76,7 +85,7 @@ class DataAnakTest extends TestCase
     public function test_nik_tidak_cocok_ditolak_dengan_pesan_seragam_dan_tidak_diflash(): void
     {
         $wali = $this->wali();
-        Http::fake(['*' => Http::response(['kode' => 'tidak_cocok'], 404)]);
+        Http::fake(['*' => Http::response(['data' => [], 'meta' => ['current_page' => 1, 'last_page' => 1]], 200)]);
 
         $this->actingAs($wali, 'wali')
             ->post('/anak/tautkan', ['nik' => '0000000000000301'])
@@ -104,9 +113,9 @@ class DataAnakTest extends TestCase
 
         $urutan = Http::sequence();
         foreach (range(1, 5) as $i) {
-            $urutan->push(['kode' => 'tidak_cocok'], 404);
+            $urutan->push(['data' => [], 'meta' => ['current_page' => 1, 'last_page' => 1]], 200);
         }
-        $urutan->push($this->profil(), 200);
+        $urutan->push(['data' => [$this->profil()], 'meta' => ['current_page' => 1, 'last_page' => 1]], 200);
         Http::fake(['*' => $urutan]);
 
         foreach (range(1, 5) as $i) {
@@ -144,7 +153,7 @@ class DataAnakTest extends TestCase
         $this->tautan($wali, 'S-101');
         $hilang = $this->tautan($wali, 'S-102');
 
-        Http::fake(['*' => Http::response(['anak' => [$this->profil('S-101')]], 200)]);
+        Http::fake(['*' => Http::response(['data' => [$this->profil('S-101')], 'meta' => ['current_page' => 1, 'last_page' => 1]], 200)]);
 
         $this->actingAs($wali, 'wali')->get('/anak')->assertInertia(fn (Assert $page) => $page
             ->component('Anak/Index')
