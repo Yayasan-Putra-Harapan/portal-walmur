@@ -6,27 +6,27 @@ use App\Models\AdminUser;
 use Illuminate\Auth\Access\Response;
 
 /**
- * Kelola akun admin (D4, API5 BFLA): hanya admin yayasan, dan yang dikelola
- * hanya akun admin jenjang. Akun admin yayasan, termasuk akun sendiri,
- * tidak dapat diubah dari panel ini.
+ * Plotting admin portal (API5 BFLA): hanya superadmin MDM yang menetapkan
+ * guru/karyawan sebagai admin yayasan atau admin jenjang. Yang dapat diubah
+ * hanya baris plotting admin, bukan akun superadmin.
  */
 class AdminUserPolicy
 {
-    public function kelolaAdmin(AdminUser $aktor): Response
+    public function plotting(AdminUser $aktor): Response
     {
-        return $aktor->peran === 'admin_yayasan'
+        return $aktor->isSuperadmin()
             ? Response::allow()
-            : Response::deny('Hanya admin yayasan yang dapat mengelola akun admin.');
+            : Response::deny('Hanya superadmin yang dapat mengatur admin portal.');
     }
 
-    public function ubahAdmin(AdminUser $aktor, AdminUser $sasaran): Response
+    public function ubahPlot(AdminUser $aktor, AdminUser $sasaran): Response
     {
-        if ($aktor->peran !== 'admin_yayasan') {
-            return Response::deny('Hanya admin yayasan yang dapat mengelola akun admin.');
+        if (! $aktor->isSuperadmin()) {
+            return Response::deny('Hanya superadmin yang dapat mengatur admin portal.');
         }
 
-        return $sasaran->peran === 'admin_jenjang'
+        return in_array($sasaran->peran, [AdminUser::YAYASAN, AdminUser::JENJANG], true)
             ? Response::allow()
-            : Response::deny('Akun admin yayasan tidak dapat diubah dari panel ini.');
+            : Response::deny('Akun ini bukan admin hasil plotting.');
     }
 }

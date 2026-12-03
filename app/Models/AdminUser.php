@@ -11,7 +11,17 @@ class AdminUser extends Authenticatable
 
     protected $table = 'admin_users';
 
-    protected $fillable = ['nama', 'email', 'password', 'peran', 'jenjang', 'aktif', 'last_login_at'];
+    public const SUPERADMIN = 'superadmin';
+    public const YAYASAN = 'admin_yayasan';
+    public const JENJANG = 'admin_jenjang';
+
+    /** Batas admin aktif per peran (per jenjang untuk admin jenjang). */
+    public const BATAS_PER_PERAN = 3;
+
+    protected $fillable = [
+        'core_user_id', 'core_karyawan_id', 'nama', 'email', 'nip', 'unit_mdm',
+        'peran', 'jenjang', 'aktif', 'ditetapkan_oleh', 'last_login_at',
+    ];
 
     protected $hidden = ['password'];
 
@@ -26,6 +36,11 @@ class AdminUser extends Authenticatable
 
     public function isAdminYayasan(): bool
     {
-        return $this->peran === 'admin_yayasan';
+        return $this->peran === self::YAYASAN;
+    }
+
+    public function isSuperadmin(): bool
+    {
+        return $this->peran === self::SUPERADMIN;
     }
 }

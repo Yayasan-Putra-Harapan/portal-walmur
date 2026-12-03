@@ -17,20 +17,20 @@ export default function Masuk() {
         <LayoutMasuk
             judul="Masuk admin"
             skrip="Panel admin"
-            keterangan="Kelola pengumuman sekolah dan akun admin jenjang."
-            poin={['Admin jenjang mengelola jenjangnya sendiri', 'Admin yayasan mengelola semua jenjang', 'Setiap perubahan tercatat di audit']}
+            keterangan="Kelola pengumuman sekolah untuk wali murid."
+            poin={['Masuk dengan akun MDM yayasan', 'Admin ditetapkan oleh superadmin', 'Setiap perubahan tercatat di audit']}
         >
             <span className="flex size-12 items-center justify-center rounded-full bg-biru-muda text-navy">
                 <Ikon nama="kunci" className="size-6" />
             </span>
             <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-navy">Masuk sebagai admin</h1>
-            <p className="mt-2 text-pudar">Gunakan email dan kata sandi akun admin sekolah.</p>
+            <p className="mt-2 text-pudar">Gunakan email atau NIP dan kata sandi akun MDM Anda.</p>
 
             <form onSubmit={kirim} className="mt-8 space-y-5" noValidate>
-                <Isian id="email" label="Email" galat={errors.email}>
+                <Isian id="email" label="Email atau NIP" galat={errors.email}>
                     <input
                         id="email"
-                        type="email"
+                        type="text"
                         autoComplete="username"
                         autoFocus
                         value={data.email}

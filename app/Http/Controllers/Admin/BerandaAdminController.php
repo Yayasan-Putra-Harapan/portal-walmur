@@ -27,7 +27,7 @@ class BerandaAdminController extends Controller
                 'informasi' => (clone $terlihat)->count(),
                 'milik_saya' => Informasi::where('owner_admin_id', $admin->getKey())->count(),
                 'agenda' => (clone $terlihat)->whereNotNull('tanggal')->whereDate('tanggal', '>=', today())->count(),
-                'admin_aktif' => $yayasan ? AdminUser::where('aktif', true)->count() : null,
+                'admin_aktif' => $yayasan ? AdminUser::where('aktif', true)->whereIn('peran', [AdminUser::YAYASAN, AdminUser::JENJANG])->count() : null,
             ],
             'terbaru' => (clone $terlihat)
                 ->latest('created_at')

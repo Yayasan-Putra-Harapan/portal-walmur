@@ -3,12 +3,13 @@ import Ikon from '@/components/Ikon'
 import Logo from '@/components/Logo'
 
 const MENU = [
-    { href: '/admin', label: 'Beranda', ikon: 'dasbor', persis: true },
-    { href: '/admin/informasi', label: 'Informasi', ikon: 'pengumuman' },
-    { href: '/admin/pengguna-admin', label: 'Kelola Admin', ikon: 'pengguna', khusus: 'admin_yayasan' },
+    { href: '/admin', label: 'Beranda', ikon: 'dasbor', persis: true, untuk: ['admin_yayasan', 'admin_jenjang'] },
+    { href: '/admin/informasi', label: 'Informasi', ikon: 'pengumuman', untuk: ['admin_yayasan', 'admin_jenjang'] },
+    { href: '/admin/plotting', label: 'Plotting Admin', ikon: 'pengguna', untuk: ['superadmin'] },
 ]
 
 function namaPeran(peran, jenjang) {
+    if (peran === 'superadmin') return 'Superadmin'
     if (peran === 'admin_yayasan') return 'Admin yayasan'
     return jenjang ? `Admin jenjang ${jenjang}` : 'Admin jenjang'
 }
@@ -19,7 +20,7 @@ export default function LayoutAdmin({ judul, aksi, children }) {
 
     const aktif = (m) => (m.persis ? url === m.href || url.startsWith(`${m.href}?`) : url.startsWith(m.href))
     // menu hanya disembunyikan untuk kenyamanan; hak sebenarnya tetap diperiksa server
-    const menu = MENU.filter((m) => !m.khusus || m.khusus === peranAdmin)
+    const menu = MENU.filter((m) => m.untuk.includes(peranAdmin))
     const inisial = (namaAdmin ?? 'A').trim().charAt(0).toUpperCase()
 
     return (
@@ -29,7 +30,7 @@ export default function LayoutAdmin({ judul, aksi, children }) {
             {/* bilah samping (layar lebar) / bilah atas (layar kecil) */}
             <aside className="bg-navy text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
                 <div className="flex items-center justify-between gap-4 px-5 py-4 lg:block lg:px-6 lg:py-7">
-                    <Link href="/admin">
+                    <Link href={peranAdmin === 'superadmin' ? '/admin/plotting' : '/admin'}>
                         <Logo terang />
                     </Link>
                     <button

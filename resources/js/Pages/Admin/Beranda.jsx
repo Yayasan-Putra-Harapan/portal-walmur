@@ -108,7 +108,6 @@ export default function Beranda({ admin, ringkasan, terbaru }) {
                     <h2 className="text-lg font-extrabold text-navy">Pintasan</h2>
                     <Pintasan href="/admin/informasi/baru" ikon="tambah" judul="Tulis informasi" isi="Pengumuman baru untuk wali murid" />
                     <Pintasan href="/admin/informasi" ikon="pengumuman" judul="Kelola informasi" isi="Ubah atau hapus informasi" />
-                    {yayasan && <Pintasan href="/admin/pengguna-admin" ikon="pengguna" judul="Kelola admin" isi="Akun admin jenjang" />}
                 </section>
             </div>
         </LayoutAdmin>
