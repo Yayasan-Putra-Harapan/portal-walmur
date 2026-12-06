@@ -39,6 +39,21 @@ class Tiket extends Model
     // id dari Humas tidak pernah ikut terkirim ke peramban
     protected $hidden = ['humas_ticket_id'];
 
+    protected function casts(): array
+    {
+        return ['selesai_at' => 'datetime'];
+    }
+
+    /** Catat kapan keluhan pertama kali berstatus selesai (bahan rekap waktu penyelesaian). */
+    protected static function booted(): void
+    {
+        static::saving(function (Tiket $tiket) {
+            if ($tiket->status === self::SELESAI && $tiket->selesai_at === null) {
+                $tiket->selesai_at = now();
+            }
+        });
+    }
+
     public function wali(): BelongsTo
     {
         return $this->belongsTo(WaliUser::class, 'wali_id');

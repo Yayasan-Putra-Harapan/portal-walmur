@@ -62,32 +62,58 @@ class MdmAdminClientTest extends TestCase
         app(MdmAdminClient::class)->autentikasi('x@example.test', 'rahasia');
     }
 
-    public function test_cari_karyawan_mengambil_semua_halaman_lalu_menyaring_di_portal(): void
+    public function test_daftar_guru_dan_karyawan_digabung_tanpa_dobel(): void
     {
+        $guru = ['nama' => 'Ahmad Guru', 'roles' => 'guru,kepala_sekolah'] + $this->karyawanMdm(11);
         $sri = ['nama' => 'Sri Wahyuni'] + $this->karyawanMdm(12, true, 'PG');
-        Http::fakeSequence()
-            ->push($this->halamanMdm([$this->karyawanMdm(11)], 1, 2))
-            ->push($this->halamanMdm([$sri], 2, 2));
+        $budi = ['nama' => 'Budi Staf'] + $this->karyawanMdm(13);
 
-        $hasil = app(MdmAdminClient::class)->cariKaryawan('sri');
+        Http::fake([
+            'core.test/api/v1/guru*' => Http::response($this->halamanMdm([$guru])),
+            'core.test/api/v1/karyawan*' => Http::sequence()
+                ->push($this->halamanMdm([$guru, $sri], 1, 2))   // guru ikut muncul di sini: tidak boleh dobel
+                ->push($this->halamanMdm([$budi], 2, 2)),
+        ]);
 
-        $this->assertCount(1, $hasil['data']);
-        $this->assertSame('12', $hasil['data'][0]['id']);
-        $this->assertSame('PAUD', $hasil['data'][0]['saran_jenjang']);
-        $this->assertFalse($hasil['berikutnya']);
-        Http::assertSentCount(2);
-        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/api/v1/karyawan')
-            && $r->hasHeader('Authorization', 'Bearer token-uji'));
+        $klien = app(MdmAdminClient::class);
+        $semua = $klien->cariKaryawan();
+
+        $this->assertSame(['Ahmad Guru', 'Budi Staf', 'Sri Wahyuni'], array_column($semua['data'], 'nama'));
+        $this->assertSame('guru', $semua['data'][0]['jenis']);
+        $this->assertSame('Guru, Kepala Sekolah', $semua['data'][0]['jabatan']);
+
+        $this->assertSame(['Ahmad Guru'], array_column($klien->cariKaryawan('', 1, 'guru')['data'], 'nama'));
+        $this->assertSame(['Budi Staf', 'Sri Wahyuni'], array_column($klien->cariKaryawan('', 1, 'karyawan')['data'], 'nama'));
+
+        $cari = $klien->cariKaryawan('sri');
+        $this->assertCount(1, $cari['data']);
+        $this->assertSame('PAUD', $cari['data'][0]['saran_jenjang']);
+
+        Http::assertSentCount(3); // guru 1 halaman + karyawan 2 halaman; sisanya dari simpanan
+        Http::assertSent(fn (Request $r) => $r->hasHeader('Authorization', 'Bearer token-uji'));
     }
 
-    public function test_daftar_karyawan_disimpan_sementara(): void
+    public function test_mdm_tanpa_endpoint_guru_tetap_memakai_daftar_karyawan(): void
     {
-        Http::fake(['*' => Http::response($this->halamanMdm([$this->karyawanMdm(11)]), 200)]);
+        Http::fake([
+            'core.test/api/v1/guru*' => Http::response(['message' => 'Not Found'], 404),
+            'core.test/api/v1/karyawan*' => Http::response($this->halamanMdm([$this->karyawanMdm(12)])),
+        ]);
 
-        app(MdmAdminClient::class)->cariKaryawan();
-        app(MdmAdminClient::class)->cariKaryawan('guru');
+        $hasil = app(MdmAdminClient::class)->cariKaryawan();
 
-        Http::assertSentCount(1);
+        $this->assertCount(1, $hasil['data']);
+        $this->assertSame('karyawan', $hasil['data'][0]['jenis']);
+    }
+
+    public function test_detail_dicari_di_karyawan_lalu_guru(): void
+    {
+        Http::fake([
+            'core.test/api/v1/karyawan/*' => Http::response(['message' => 'x'], 404),
+            'core.test/api/v1/guru/*' => Http::response(['data' => $this->karyawanMdm(11)]),
+        ]);
+
+        $this->assertSame('11', app(MdmAdminClient::class)->karyawan('11')['id']);
     }
 
     public function test_karyawan_tidak_ada_mengembalikan_null(): void

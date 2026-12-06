@@ -83,3 +83,4 @@ Route::post('/webhook/humas', WebhookHumasController::class)
     require __DIR__.'/admin-informasi.php';
     require __DIR__.'/informasi.php';
     require __DIR__.'/admin-plotting.php';
+    require __DIR__.'/admin-rekap.php';

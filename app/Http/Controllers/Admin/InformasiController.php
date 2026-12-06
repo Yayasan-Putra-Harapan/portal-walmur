@@ -7,6 +7,7 @@ use App\Models\AdminUser;
 use App\Models\AuditLog;
 use App\Models\BerkasInformasi;
 use App\Models\Informasi;
+use App\Models\WaliAnak;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,9 @@ class InformasiController extends Controller
         $query = Informasi::query()
             ->with('pemilik:id,nama')
             ->withCount('berkas')
+            // jumlah wali yang sudah membaca; admin jenjang hanya menghitung wali jenjangnya
+            ->withCount(['pembaca' => fn ($q) => $admin->peran === 'admin_yayasan' ? $q
+                : $q->whereIn('wali_id', WaliAnak::query()->aktif()->where('jenjang', $admin->jenjang)->select('wali_id'))])
             ->latest('created_at')
             ->orderByDesc('id');
 
@@ -49,6 +53,7 @@ class InformasiController extends Controller
             'tanggal' => $i->tanggal?->toDateString(),
             'pemilik' => $i->pemilik?->nama,
             'jumlah_berkas' => $i->berkas_count,
+            'dibaca' => (int) $i->pembaca_count,
             'dibuat' => $i->created_at?->toIso8601String(),
             'bisa_kelola' => Gate::forUser($admin)->allows('kelola', $i),
         ]);

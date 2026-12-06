@@ -33,7 +33,7 @@ export default function Index({ informasi, admin }) {
                 <Kosong ikon="pengumuman" judul="Belum ada informasi" isi="Tulis pengumuman pertama untuk wali murid." aksi={tombolBaru} />
             ) : (
                 <div className="overflow-x-auto rounded-2xl border border-garis bg-white">
-                    <table className="w-full min-w-[44rem] text-left text-sm">
+                    <table className="w-full min-w-[50rem] text-left text-sm">
                         <thead className="border-b border-garis bg-biru-muda/40 text-navy">
                             <tr>
                                 <th className="px-5 py-3 font-semibold">Judul</th>
@@ -41,6 +41,7 @@ export default function Index({ informasi, admin }) {
                                 <th className="px-5 py-3 font-semibold">Tanggal kegiatan</th>
                                 <th className="px-5 py-3 font-semibold">Pembuat</th>
                                 <th className="px-5 py-3 text-center font-semibold">Berkas</th>
+                                <th className="px-5 py-3 text-center font-semibold">Dibaca</th>
                                 <th className="px-5 py-3" />
                             </tr>
                         </thead>
@@ -56,6 +57,7 @@ export default function Index({ informasi, admin }) {
                                     <td className="px-5 py-3.5 text-pudar">{i.tanggal ? tanggal(i.tanggal) : '-'}</td>
                                     <td className="px-5 py-3.5 text-pudar">{i.pemilik ?? '-'}</td>
                                     <td className="px-5 py-3.5 text-center text-pudar">{i.jumlah_berkas}</td>
+                                    <td className="px-5 py-3.5 text-center text-pudar" title="Jumlah wali yang sudah membuka informasi ini">{i.dibaca} wali</td>
                                     <td className="whitespace-nowrap px-5 py-3.5 text-right">
                                         {i.bisa_kelola ? (
                                             <span className="inline-flex gap-1">

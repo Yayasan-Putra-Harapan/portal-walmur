@@ -36,6 +36,12 @@ class Informasi extends Model
         return $this->hasMany(BerkasInformasi::class, 'informasi_id');
     }
 
+    /** Wali yang sudah membuka informasi ini (hanya untuk dihitung di rekap). */
+    public function pembaca(): HasMany
+    {
+        return $this->hasMany(InformasiDibaca::class, 'informasi_id');
+    }
+
     /** @return list<string> */
     public static function semuaSasaran(): array
     {

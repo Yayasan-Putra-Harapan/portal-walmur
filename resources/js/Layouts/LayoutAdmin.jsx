@@ -5,6 +5,7 @@ import Logo from '@/components/Logo'
 const MENU = [
     { href: '/admin', label: 'Beranda', ikon: 'dasbor', persis: true, untuk: ['admin_yayasan', 'admin_jenjang'] },
     { href: '/admin/informasi', label: 'Informasi', ikon: 'pengumuman', untuk: ['admin_yayasan', 'admin_jenjang'] },
+    { href: '/admin/rekap', label: 'Rekap', ikon: 'grafik', untuk: ['admin_yayasan', 'admin_jenjang'] },
     { href: '/admin/plotting', label: 'Plotting Admin', ikon: 'pengguna', untuk: ['superadmin'] },
 ]
 

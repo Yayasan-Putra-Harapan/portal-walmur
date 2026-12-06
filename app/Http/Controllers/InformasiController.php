@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BerkasInformasi;
 use App\Models\Informasi;
+use App\Models\InformasiDibaca;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -46,6 +47,9 @@ class InformasiController extends Controller
     public function tampil(Request $request, Informasi $informasi): Response
     {
         Gate::forUser($request->user('wali'))->authorize('baca', $informasi);
+
+        // tanda sudah dibaca, untuk rekap admin (hanya jumlah yang ditampilkan)
+        InformasiDibaca::tandai($informasi->id, $request->user('wali')->id);
 
         $informasi->load('berkas');
 

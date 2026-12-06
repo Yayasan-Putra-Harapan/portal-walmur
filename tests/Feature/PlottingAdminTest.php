@@ -87,6 +87,22 @@ class PlottingAdminTest extends TestCase
                 ->where('karyawan.1.saran_jenjang', 'PAUD'));
     }
 
+    public function test_halaman_tambah_bisa_disaring_guru_atau_karyawan(): void
+    {
+        Http::fake([
+            'core.test/api/v1/guru*' => Http::response(['data' => [$this->karyawanMdm(11)]]),
+            'core.test/api/v1/karyawan*' => Http::response(['data' => [$this->karyawanMdm(12)]]),
+        ]);
+
+        $super = $this->superadmin();
+
+        $this->actingAs($super, 'admin')->get('/admin/plotting/tambah?jenis=guru')
+            ->assertInertia(fn (Assert $page) => $page->has('karyawan', 1)->where('karyawan.0.id', '11')->where('jenis', 'guru'));
+
+        $this->actingAs($super, 'admin')->get('/admin/plotting/tambah?jenis=karyawan')
+            ->assertInertia(fn (Assert $page) => $page->has('karyawan', 1)->where('karyawan.0.jenis', 'karyawan'));
+    }
+
     public function test_mdm_mati_di_halaman_tambah_tidak_error_500(): void
     {
         Http::fake(fn () => throw new ConnectionException('timeout'));

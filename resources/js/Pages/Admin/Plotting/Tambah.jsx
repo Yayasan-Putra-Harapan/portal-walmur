@@ -5,15 +5,19 @@ import LayoutAdmin from '@/Layouts/LayoutAdmin'
 import { Galat, KELAS_INPUT, TautanKembali, TOMBOL_GARIS, TOMBOL_UTAMA } from '@/components/UI'
 import PilihPeran from '@/components/PilihPeranAdmin'
 
-export default function Tambah({ kata, halaman, karyawan, berikutnya, galatMdm, pilihanJenjang, batas, terisi }) {
+export default function Tambah({ kata, jenis, halaman, karyawan, berikutnya, galatMdm, pilihanJenjang, batas, terisi }) {
     const [cari, setCari] = useState(kata ?? '')
     const [dipilih, setDipilih] = useState(null)
     const form = useForm({ karyawan_id: '', peran: 'admin_jenjang', jenjang: '' })
 
-    function jalankanCari(e, hal = 1) {
+    function jalankanCari(e, hal = 1, jenisBaru = jenis) {
         e?.preventDefault()
         setDipilih(null)
-        router.get('/admin/plotting/tambah', { q: cari, halaman: hal }, { preserveState: true, replace: true })
+        router.get(
+            '/admin/plotting/tambah',
+            { q: cari || undefined, jenis: jenisBaru || undefined, halaman: hal },
+            { preserveState: true, replace: true },
+        )
     }
 
     function pilih(k) {
@@ -33,7 +37,7 @@ export default function Tambah({ kata, halaman, karyawan, berikutnya, galatMdm, 
 
             <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
                 <section className="space-y-4 rounded-2xl border border-garis bg-white p-6">
-                    <h2 className="text-lg font-extrabold text-navy">1. Pilih guru/karyawan dari MDM</h2>
+                    <h2 className="text-lg font-extrabold text-navy">1. Pilih guru atau karyawan dari MDM</h2>
 
                     <form onSubmit={jalankanCari} className="flex gap-2">
                         <input
@@ -48,6 +52,25 @@ export default function Tambah({ kata, halaman, karyawan, berikutnya, galatMdm, 
                         </button>
                     </form>
 
+                    <div className="flex gap-1 rounded-lg bg-biru-muda/50 p-1 text-sm">
+                        {[
+                            [null, 'Semua'],
+                            ['guru', 'Guru'],
+                            ['karyawan', 'Karyawan'],
+                        ].map(([nilai, label]) => (
+                            <button
+                                key={label}
+                                type="button"
+                                onClick={() => jalankanCari(null, 1, nilai)}
+                                className={`flex-1 rounded-md px-3 py-1.5 font-semibold ${
+                                    (jenis ?? null) === nilai ? 'bg-white text-navy shadow-sm' : 'text-pudar hover:text-navy'
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+
                     {galatMdm && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{galatMdm}</p>}
 
                     {!galatMdm && karyawan.length === 0 && (
@@ -61,7 +84,16 @@ export default function Tambah({ kata, halaman, karyawan, berikutnya, galatMdm, 
                                     {k.nama.charAt(0).toUpperCase()}
                                 </span>
                                 <div className="min-w-0 flex-1">
-                                    <p className="truncate font-semibold text-navy">{k.nama}</p>
+                                    <p className="flex items-center gap-2 truncate font-semibold text-navy">
+                                        {k.nama}
+                                        <span
+                                            className={`shrink-0 rounded px-1.5 py-0.5 text-[0.65rem] font-semibold ${
+                                                k.jenis === 'guru' ? 'bg-biru-muda text-navy' : 'bg-gray-100 text-gray-600'
+                                            }`}
+                                        >
+                                            {k.jenis === 'guru' ? 'Guru' : 'Karyawan'}
+                                        </span>
+                                    </p>
                                     <p className="truncate text-xs text-pudar">
                                         {[k.unit, k.jabatan, k.nip ? `NIP ${k.nip}` : null].filter(Boolean).join(' · ')}
                                     </p>

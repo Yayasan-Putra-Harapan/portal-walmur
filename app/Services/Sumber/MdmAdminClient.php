@@ -84,28 +84,40 @@ class MdmAdminClient
 
     /**
      * Cari guru/karyawan di MDM untuk dipilih sebagai admin portal.
-     * KaryawanApi tidak menyediakan parameter pencarian, jadi seluruh daftar diambil
-     * (berhalaman, disimpan 5 menit) lalu disaring di portal.
+     * MDM memisahkan daftar guru (GET /api/v1/guru) dan karyawan (GET /api/v1/karyawan);
+     * keduanya memakai KaryawanResource dengan ID yang sama, dan login hanya membawa
+     * karyawan_id. Dua daftar digabung (disimpan 5 menit) lalu disaring di portal.
      *
+     * @param  string|null  $jenis  'guru', 'karyawan', atau null untuk semua
      * @return array{data: list<array>, berikutnya: bool}
      */
-    public function cariKaryawan(string $kata = '', int $halaman = 1): array
+    public function cariKaryawan(string $kata = '', int $halaman = 1, ?string $jenis = null): array
     {
-        $semua = Cache::remember('mdm:karyawan', self::TTL_KARYAWAN, function () {
+        $semua = Cache::remember('mdm:pegawai', self::TTL_KARYAWAN, function () {
             $hasil = [];
-            foreach ($this->semuaHalaman('/api/v1/karyawan') as $baris) {
-                if ($k = $this->karyawanNormal($baris)) {
-                    $hasil[] = $k;
+
+            foreach (['guru' => '/api/v1/guru', 'karyawan' => '/api/v1/karyawan'] as $jenisDaftar => $path) {
+                foreach ($this->semuaHalaman($path, boleh404: true) as $baris) {
+                    $k = $this->karyawanNormal($baris);
+
+                    // Muncul di daftar guru lebih dulu: tetap dicatat sebagai guru.
+                    if ($k && ! isset($hasil[$k['id']])) {
+                        $hasil[$k['id']] = $k + ['jenis' => $jenisDaftar];
+                    }
                 }
             }
 
-            return $hasil;
+            return array_values($hasil);
         });
+
+        if (in_array($jenis, ['guru', 'karyawan'], true)) {
+            $semua = array_values(array_filter($semua, fn (array $k) => $k['jenis'] === $jenis));
+        }
 
         $kata = mb_strtolower(trim($kata));
         if ($kata !== '') {
             $semua = array_values(array_filter($semua, fn (array $k) => str_contains(
-                mb_strtolower(implode(' ', [$k['nama'], $k['nip'] ?? '', $k['email'] ?? '', $k['unit'] ?? ''])),
+                mb_strtolower(implode(' ', [$k['nama'], $k['nip'] ?? '', $k['email'] ?? '', $k['unit'] ?? '', $k['jabatan'] ?? ''])),
                 $kata
             )));
         }
@@ -120,19 +132,23 @@ class MdmAdminClient
         ];
     }
 
-    /** Satu guru/karyawan dari MDM, atau null bila tidak ada. */
+    /** Satu guru/karyawan dari MDM (dicari di daftar karyawan, lalu guru), atau null bila tidak ada. */
     public function karyawan(string $id): ?array
     {
-        $respons = $this->dapatkan('/api/v1/karyawan/'.rawurlencode($id));
+        foreach (['/api/v1/karyawan/', '/api/v1/guru/'] as $path) {
+            $respons = $this->dapatkan($path.rawurlencode($id));
 
-        if ($respons->status() === 404) {
-            return null;
+            if ($respons->status() === 404) {
+                continue;
+            }
+
+            $json = $this->isi($respons);
+            $baris = isset($json['data']) && is_array($json['data']) ? $json['data'] : $json;
+
+            return $this->karyawanNormal($baris);
         }
 
-        $json = $this->isi($respons);
-        $baris = isset($json['data']) && is_array($json['data']) ? $json['data'] : $json;
-
-        return $this->karyawanNormal($baris);
+        return null;
     }
 
     /** Kode jenjang portal dari data unit MDM (PG/TK/KB dianggap PAUD), atau null. */
@@ -151,14 +167,52 @@ class MdmAdminClient
         };
     }
 
+    /**
+     * Jumlah seluruh orang tua/wali di MDM, untuk angka cakupan di rekap.
+     * Hanya membaca meta.total (satu baris data), disimpan 1 jam.
+     * null bila MDM tidak bisa dihubungi atau jawabannya tidak sesuai.
+     */
+    public function totalOrangTua(): ?int
+    {
+        $total = Cache::get('mdm:total-orang-tua');
+        if (is_int($total)) {
+            return $total >= 0 ? $total : null;   // -1 = baru saja gagal, jangan tanya ulang dulu
+        }
+
+        try {
+            $respons = $this->dapatkan('/api/v1/orang-tua', ['per_page' => 1]);
+            $nilai = $respons->successful() ? $respons->json('meta.total') : null;
+        } catch (SumberTidakTersedia) {
+            $nilai = null;
+        }
+
+        if (! is_numeric($nilai) || (int) $nilai < 0) {
+            // halaman rekap tidak boleh ikut lambat saat MDM bermasalah
+            Cache::put('mdm:total-orang-tua', -1, 300);
+
+            return null;
+        }
+
+        Cache::put('mdm:total-orang-tua', (int) $nilai, 3600);
+
+        return (int) $nilai;
+    }
+
     /** Mengambil semua halaman dari endpoint daftar MDM (bentuk paginasi Laravel: data, links, meta). */
-    private function semuaHalaman(string $path, array $query = []): array
+    private function semuaHalaman(string $path, array $query = [], bool $boleh404 = false): array
     {
         $hasil = [];
         $halaman = 1;
 
         do {
-            $json = $this->isi($this->dapatkan($path, $query + ['per_page' => 100, 'page' => $halaman]));
+            $respons = $this->dapatkan($path, $query + ['per_page' => 100, 'page' => $halaman]);
+
+            // Endpoint yang belum ada di MDM (mis. versi lama tanpa /guru) dianggap daftar kosong.
+            if ($boleh404 && $halaman === 1 && $respons->status() === 404) {
+                return [];
+            }
+
+            $json = $this->isi($respons);
             $data = $json['data'] ?? null;
 
             if (! is_array($data) || ! array_is_list($data)) {
@@ -186,11 +240,28 @@ class MdmAdminClient
             'nama' => $this->teks($baris['nama']),
             'nip' => $this->teks($baris['nip'] ?? null),
             'email' => $this->teks($baris['email'] ?? null),
-            'jabatan' => ($r = $this->teks($baris['role'] ?? null)) ? ucwords(str_replace('_', ' ', $r)) : null,
+            'jabatan' => $this->jabatan($baris['roles'] ?? null) ?? $this->jabatan($baris['role'] ?? null),
             'unit' => $this->teks($unit['nama_unit'] ?? null) ?? $this->teks($unit['kode_unit'] ?? null),
             'saran_jenjang' => self::jenjangDariUnit($unit['jenjang'] ?? null) ?? self::jenjangDariUnit($unit['kode_unit'] ?? null),
             'aktif' => ($baris['is_aktif'] ?? true) !== false,
         ];
+    }
+
+    /** "guru,kepala_sekolah" menjadi "Guru, Kepala Sekolah". */
+    private function jabatan(mixed $nilai): ?string
+    {
+        if (is_array($nilai)) {
+            $nilai = implode(',', array_filter($nilai, 'is_string'));
+        }
+
+        $teks = $this->teks($nilai);
+        if ($teks === null) {
+            return null;
+        }
+
+        $bagian = array_filter(array_map('trim', preg_split('/[,;|]/', $teks)));
+
+        return implode(', ', array_map(fn ($r) => ucwords(str_replace('_', ' ', $r)), $bagian)) ?: null;
     }
 
     private function cabutToken(string $token): void

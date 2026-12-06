@@ -42,7 +42,6 @@ export const YAYASAN = {
         { judul: 'Tautkan anak', isi: 'Masukkan NIK anak di menu Data Anak. Ulangi untuk setiap anak.' },
     ],
 
-    // TODO: isi dengan data resmi yayasan
     alamat: 'Alamat yayasan (isi di resources/js/lib/yayasan.js)',
     telepon: '(0281) 000-000',
     email: 'humas@yayasan.example',

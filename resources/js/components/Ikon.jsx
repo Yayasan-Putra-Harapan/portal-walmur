@@ -126,6 +126,12 @@ const JALUR = {
             <rect x="3" y="15" width="7.5" height="6" rx="1.5" />
         </>
     ),
+    grafik: (
+        <>
+            <path d="M4 4v15a1 1 0 0 0 1 1h15" />
+            <path d="M8 16v-4M12 16V8M16 16v-6" />
+        </>
+    ),
     panah: <path d="M5 12h14m-5-5 5 5-5 5" />,
     bawah: <path d="m6 9 6 6 6-6" />,
     keluar: (

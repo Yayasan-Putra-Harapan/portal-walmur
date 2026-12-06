@@ -50,11 +50,12 @@ class PlottingAdminController extends Controller
 
         $kata = mb_substr(trim((string) $request->query('q', '')), 0, 100);
         $halaman = max(1, (int) $request->query('halaman', 1));
+        $jenis = in_array($request->query('jenis'), ['guru', 'karyawan'], true) ? $request->query('jenis') : null;
         $hasil = ['data' => [], 'berikutnya' => false];
         $galat = null;
 
         try {
-            $hasil = $core->cariKaryawan($kata, $halaman);
+            $hasil = $core->cariKaryawan($kata, $halaman, $jenis);
         } catch (SumberTidakTersedia) {
             $galat = 'Data guru/karyawan dari MDM sedang tidak dapat diambil. Coba lagi nanti.';
         }
@@ -67,6 +68,7 @@ class PlottingAdminController extends Controller
 
         return Inertia::render('Admin/Plotting/Tambah', [
             'kata' => $kata,
+            'jenis' => $jenis,
             'halaman' => $halaman,
             'karyawan' => array_map(fn ($k) => $k + ['sudah_admin' => in_array($k['id'], $sudah, true)], $hasil['data']),
             'berikutnya' => $hasil['berikutnya'],
