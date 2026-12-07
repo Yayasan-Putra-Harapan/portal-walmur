@@ -13,4 +13,10 @@ php artisan migrate --force
 php artisan optimize:clear
 php artisan optimize
 
+# Beri sinyal worker agar memuat kode/konfigurasi terbaru
+php artisan queue:restart
+
+# Pastikan storage dan cache tetap dimiliki www-data
+chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+
 exec "$@"
