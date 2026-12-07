@@ -6,6 +6,7 @@ use App\Jobs\KirimPesanKeHumas;
 use App\Models\Lampiran;
 use App\Models\PesanTiket;
 use App\Models\Tiket;
+use App\Models\WaliAnak;
 use App\Models\WaliUser;
 use App\Services\DataAnakService;
 use Illuminate\Http\RedirectResponse;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -57,6 +59,7 @@ class KeluhanController extends Controller
     {
         return Inertia::render('Keluhan/Baru', [
             'kategori' => Tiket::KATEGORI,
+            'unit' => Tiket::UNIT,
             'anak' => $this->daftarAnak($request->user('wali')),
             'batas' => [
                 'berkas' => self::MAKS_BERKAS,
@@ -71,6 +74,8 @@ class KeluhanController extends Controller
 
         $data = $request->validate([
             'kategori' => ['required', Rule::in(array_keys(Tiket::KATEGORI))],
+            // wajib bila tidak memilih anak; bila memilih anak, server menentukan dari jenjangnya
+            'unit_tujuan' => ['nullable', 'required_without:anak_id', Rule::in(array_keys(Tiket::UNIT))],
             'judul' => ['required', 'string', 'min:5', 'max:120'],
             'isi' => ['required', 'string', 'min:10', 'max:2000'],
             // anak opsional, dan harus tautan aktif milik wali yang sedang masuk (BOLA)
@@ -84,6 +89,21 @@ class KeluhanController extends Controller
             ...$this->aturanBerkas(),
         ], $this->pesanGalat());
 
+        // keluhan terkait anak: unit mengikuti jenjang anak (server yang menentukan, bukan peramban)
+        if (! empty($data['anak_id'])) {
+            $anak = WaliAnak::find($data['anak_id']);
+            $boleh = Tiket::unitUntukAnak($anak?->jenjang, (bool) $anak?->status_asrama);
+
+            if (count($boleh) === 1) {
+                $data['unit_tujuan'] = $boleh[0];
+            } elseif (! in_array($data['unit_tujuan'] ?? null, $boleh, true)) {
+                throw ValidationException::withMessages([
+                    'unit_tujuan' => 'Unit tujuan tidak sesuai dengan jenjang anak. Pilih: '
+                        .implode(', ', array_map(fn ($u) => Tiket::UNIT[$u], $boleh)).'.',
+                ]);
+            }
+        }
+
         $meta = $this->simpanBerkas($wali, $request->file('lampiran', []));
 
         try {
@@ -92,6 +112,7 @@ class KeluhanController extends Controller
                     'wali_id' => $wali->id,
                     'anak_link_id' => $data['anak_id'] ?? null,
                     'kategori' => $data['kategori'],
+                    'unit_tujuan' => $data['unit_tujuan'],
                     'judul' => $data['judul'],
                     'status' => Tiket::BARU,
                 ]);
@@ -127,6 +148,7 @@ class KeluhanController extends Controller
                 'id' => $tiket->id,
                 'judul' => $tiket->judul,
                 'kategori' => $tiket->namaKategori(),
+                'unit' => $tiket->namaUnit(),
                 'status' => $tiket->status,
                 'status_label' => $tiket->namaStatus(),
                 'dibuat' => $tiket->created_at?->toIso8601String(),
@@ -209,6 +231,8 @@ class KeluhanController extends Controller
         return [
             'kategori.required' => 'Pilih kategori keluhan.',
             'kategori.in' => 'Kategori tidak dikenal.',
+            'unit_tujuan.required_without' => 'Pilih unit tujuan keluhan.',
+            'unit_tujuan.in' => 'Unit tujuan tidak dikenal.',
             'judul.required' => 'Judul wajib diisi.',
             'judul.min' => 'Judul minimal :min karakter.',
             'judul.max' => 'Judul maksimal :max karakter.',
@@ -291,6 +315,8 @@ class KeluhanController extends Controller
                     'id' => data_get($a, 'id'),
                     'nama' => data_get($a, 'nama'),
                     'kelas' => data_get($a, 'kelas'),
+                    // unit yang boleh dipilih untuk anak ini; urutan pertama = pilihan otomatis
+                    'unit' => Tiket::unitUntukAnak(data_get($a, 'jenjang'), (bool) data_get($a, 'status_asrama')),
                 ])
                 ->values()
                 ->all();

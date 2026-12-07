@@ -136,6 +136,7 @@ export default function Tampil({ tiket, pesan, batas }) {
                             <h1 className="text-lg font-extrabold text-navy md:text-xl">{tiket.judul}</h1>
                             <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-pudar">
                                 <span>{tiket.kategori}</span>
+                                {tiket.unit && <span>{tiket.unit}</span>}
                                 {tiket.anak && <span>{tiket.anak}</span>}
                                 <span>Dibuat {waktu(tiket.dibuat)}</span>
                             </p>

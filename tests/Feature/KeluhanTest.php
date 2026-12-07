@@ -37,13 +37,13 @@ class KeluhanTest extends TestCase
         return WaliUser::forceCreate(['core_guardian_id' => $guardian])->fresh();
     }
 
-    private function tautan(WaliUser $wali, string $siswa = 'S-101'): WaliAnak
+    private function tautan(WaliUser $wali, string $siswa = 'S-101', string $jenjang = 'SD', bool $asrama = false): WaliAnak
     {
         return WaliAnak::forceCreate([
             'wali_id' => $wali->id,
             'core_student_id' => $siswa,
-            'jenjang' => 'SD',
-            'status_asrama' => false,
+            'jenjang' => $jenjang,
+            'status_asrama' => $asrama,
             'status' => 'aktif',
             'linked_at' => now(),
             'last_verified_at' => now(),
@@ -89,6 +89,7 @@ class KeluhanTest extends TestCase
     {
         return array_merge([
             'kategori' => 'akademik',
+            'unit_tujuan' => 'UMUM',
             'judul' => 'Nilai belum muncul',
             'isi' => 'Nilai UTS anak saya belum muncul di portal.',
         ], $ganti);
@@ -128,6 +129,7 @@ class KeluhanTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Keluhan/Baru')
                 ->has('kategori')
+                ->where('unit.BOARDING_SMP', 'Boarding SMP')
                 ->where('batas.berkas', 3));
     }
 
@@ -370,5 +372,85 @@ class KeluhanTest extends TestCase
         $this->actingAs($saya, 'wali')
             ->get("/keluhan/{$tiketA->id}/lampiran/{$lampiranB->id}")
             ->assertNotFound();
+    }
+
+    // ---------- unit tujuan ----------
+
+    public function test_tanpa_anak_unit_tujuan_wajib_dipilih(): void
+    {
+        $this->actingAs($this->wali(), 'wali')
+            ->post('/keluhan', $this->dataValid(['unit_tujuan' => '']))
+            ->assertSessionHasErrors('unit_tujuan');
+
+        $this->actingAs($this->wali('G-009'), 'wali')
+            ->post('/keluhan', $this->dataValid(['unit_tujuan' => 'KAMPUS']))
+            ->assertSessionHasErrors('unit_tujuan');
+
+        $this->assertSame(0, Tiket::count());
+    }
+
+    public function test_tanpa_anak_unit_tujuan_pilihan_wali_disimpan(): void
+    {
+        $this->actingAs($this->wali(), 'wali')
+            ->post('/keluhan', $this->dataValid(['unit_tujuan' => 'TK']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('TK', Tiket::first()->unit_tujuan);
+    }
+
+    public function test_dengan_anak_unit_tujuan_mengikuti_jenjang_anak(): void
+    {
+        $saya = $this->wali();
+        $tautan = $this->tautan($saya, 'S-101', 'SMP');
+
+        // isian dari peramban diabaikan bila jenjang anak hanya punya satu unit
+        $this->actingAs($saya, 'wali')
+            ->post('/keluhan', $this->dataValid(['anak_id' => $tautan->id, 'unit_tujuan' => 'SMA']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('SMP', Tiket::first()->unit_tujuan);
+    }
+
+    public function test_anak_paud_memilih_pg_atau_tk(): void
+    {
+        $saya = $this->wali();
+        $tautan = $this->tautan($saya, 'S-201', 'PAUD');
+
+        $this->actingAs($saya, 'wali')
+            ->post('/keluhan', $this->dataValid(['anak_id' => $tautan->id, 'unit_tujuan' => 'SD']))
+            ->assertSessionHasErrors('unit_tujuan');
+
+        $this->actingAs($saya, 'wali')
+            ->post('/keluhan', $this->dataValid(['anak_id' => $tautan->id, 'unit_tujuan' => 'PG']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('PG', Tiket::sole()->unit_tujuan);
+    }
+
+    public function test_anak_asrama_boleh_ke_boarding_atau_sekolahnya(): void
+    {
+        $saya = $this->wali();
+        $tautan = $this->tautan($saya, 'S-102', 'SMA', true);
+
+        $this->actingAs($saya, 'wali')
+            ->post('/keluhan', $this->dataValid(['anak_id' => $tautan->id, 'unit_tujuan' => 'BOARDING_SMA']))
+            ->assertSessionHasNoErrors();
+        $this->actingAs($saya, 'wali')
+            ->post('/keluhan', $this->dataValid(['anak_id' => $tautan->id, 'unit_tujuan' => 'SMA']))
+            ->assertSessionHasNoErrors();
+        $this->actingAs($saya, 'wali')
+            ->post('/keluhan', $this->dataValid(['anak_id' => $tautan->id, 'unit_tujuan' => 'BOARDING_SMP']))
+            ->assertSessionHasErrors('unit_tujuan');
+
+        $this->assertEqualsCanonicalizing(['BOARDING_SMA', 'SMA'], Tiket::pluck('unit_tujuan')->all());
+    }
+
+    public function test_halaman_keluhan_menampilkan_unit(): void
+    {
+        $saya = $this->wali();
+        $tiket = $this->tiket($saya, ['unit_tujuan' => 'BOARDING_SMP']);
+
+        $this->actingAs($saya, 'wali')->get("/keluhan/{$tiket->id}")
+            ->assertInertia(fn (Assert $page) => $page->where('tiket.unit', 'Boarding SMP'));
     }
 }

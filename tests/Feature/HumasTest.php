@@ -93,7 +93,7 @@ class HumasTest extends TestCase
             'humas.test/api/v1/tiket' => Http::response(['ticket_id' => 'HT-00001', 'msg_id' => 'HM-00001-1'], 201),
         ]);
 
-        $tiket = $this->tiket();
+        $tiket = $this->tiket(['unit_tujuan' => 'BOARDING_SMP']);
         $pesan = $this->pesanWali($tiket);
 
         (new KirimPesanKeHumas($pesan->id))->handle(app(\App\Services\HumasClient::class));
@@ -105,6 +105,7 @@ class HumasTest extends TestCase
         Http::assertSent(fn ($req) => $req->url() === 'http://humas.test/api/v1/tiket'
             && $req->hasHeader('Authorization', 'Bearer token-uji-humas')
             && $req['client_msg_id'] === $pesan->client_msg_id
+            && $req['unit'] === 'BOARDING_SMP'
             && $req['judul'] === 'Nilai belum muncul');
     }
 
@@ -187,6 +188,7 @@ class HumasTest extends TestCase
 
         $this->actingAs($this->wali(), 'wali')->post('/keluhan', [
             'kategori' => 'akademik',
+            'unit_tujuan' => 'UMUM',
             'judul' => 'Nilai belum muncul',
             'isi' => 'Nilai UTS anak saya belum muncul di portal.',
         ])->assertSessionHasNoErrors();

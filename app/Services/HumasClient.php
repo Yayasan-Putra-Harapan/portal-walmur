@@ -23,6 +23,8 @@ class HumasClient
         $respons = $this->klien()->post('/api/v1/tiket', [
             'client_msg_id' => $pesan->client_msg_id,
             'kategori' => $tiket->kategori,
+            // unit tujuan: PG, TK, SD, SMP, SMA, BOARDING_SMP, BOARDING_SMA, UMUM
+            'unit' => $tiket->unit_tujuan,
             'judul' => $tiket->judul,
             'isi' => $pesan->isi,
             // rujukan internal portal, bukan data pribadi

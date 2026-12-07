@@ -3,9 +3,10 @@ import Ikon from '@/components/Ikon'
 import LayoutWali from '@/Layouts/LayoutWali'
 import { Galat, Isian, KELAS_INPUT, Kartu, TautanKembali, TOMBOL_UTAMA, ukuranBerkas } from '@/components/UI'
 
-export default function Baru({ kategori, anak, batas }) {
+export default function Baru({ kategori, unit, anak, batas }) {
     const { data, setData, post, processing, errors } = useForm({
         kategori: '',
+        unit_tujuan: '',
         judul: '',
         isi: '',
         anak_id: '',
@@ -14,6 +15,16 @@ export default function Baru({ kategori, anak, batas }) {
 
     // galat berkas bisa datang per berkas (lampiran.0, lampiran.1, ...)
     const galatBerkas = [...new Set(Object.entries(errors).filter(([k]) => k.startsWith('lampiran')).map(([, p]) => p))]
+
+    // keluhan terkait anak: pilihan unit dibatasi sesuai jenjang anak, yang pertama dipilih otomatis
+    const anakDipilih = anak.find((a) => a.id === data.anak_id)
+    const opsiUnit = anakDipilih?.unit?.length ? anakDipilih.unit : Object.keys(unit)
+    const unitOtomatis = Boolean(anakDipilih) && opsiUnit.length === 1
+
+    function pilihAnak(id) {
+        const a = anak.find((x) => x.id === id)
+        setData((d) => ({ ...d, anak_id: id, unit_tujuan: a?.unit?.[0] ?? '' }))
+    }
 
     function kirim(e) {
         e.preventDefault()
@@ -44,7 +55,7 @@ export default function Baru({ kategori, anak, batas }) {
 
                             {anak.length > 0 && (
                                 <Isian id="anak" label="Terkait anak (opsional)" galat={errors.anak_id}>
-                                    <select id="anak" value={data.anak_id} onChange={(e) => setData('anak_id', e.target.value)} className={KELAS_INPUT}>
+                                    <select id="anak" value={data.anak_id} onChange={(e) => pilihAnak(e.target.value)} className={KELAS_INPUT}>
                                         <option value="">Tidak terkait anak tertentu</option>
                                         {anak.map((a) => (
                                             <option key={a.id} value={a.id}>
@@ -55,6 +66,34 @@ export default function Baru({ kategori, anak, batas }) {
                                     </select>
                                 </Isian>
                             )}
+
+                            <Isian
+                                id="unit_tujuan"
+                                label="Unit tujuan"
+                                petunjuk={
+                                    unitOtomatis
+                                        ? 'Otomatis dari jenjang anak.'
+                                        : anakDipilih
+                                          ? 'Disesuaikan dengan jenjang anak.'
+                                          : 'Keluhan diteruskan ke Humas unit ini.'
+                                }
+                                galat={errors.unit_tujuan}
+                            >
+                                <select
+                                    id="unit_tujuan"
+                                    value={data.unit_tujuan}
+                                    onChange={(e) => setData('unit_tujuan', e.target.value)}
+                                    disabled={unitOtomatis}
+                                    className={`${KELAS_INPUT} disabled:bg-biru-muda/40 disabled:text-navy`}
+                                >
+                                    {!anakDipilih && <option value="">Pilih unit tujuan</option>}
+                                    {opsiUnit.map((kode) => (
+                                        <option key={kode} value={kode}>
+                                            {unit[kode] ?? kode}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Isian>
                         </div>
 
                         <Isian id="judul" label="Judul" galat={errors.judul}>

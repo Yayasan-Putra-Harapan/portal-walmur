@@ -32,9 +32,47 @@ class Tiket extends Model
         'lainnya' => 'Lainnya',
     ];
 
+    /**
+     * Unit tujuan keluhan. Kunci (kode) yang dikirim ke Humas sebagai field `unit`;
+     * nilainya label untuk wali. Urutan = urutan di dropdown.
+     */
+    public const UNIT = [
+        'PG' => 'PG',
+        'TK' => 'TK',
+        'SD' => 'SD',
+        'SMP' => 'SMP',
+        'SMA' => 'SMA',
+        'BOARDING_SMP' => 'Boarding SMP',
+        'BOARDING_SMA' => 'Boarding SMA',
+        'UMUM' => 'Umum / Yayasan',
+    ];
+
     protected $table = 'tiket';
 
-    protected $fillable = ['wali_id', 'anak_link_id', 'kategori', 'judul', 'status'];
+    protected $fillable = ['wali_id', 'anak_link_id', 'kategori', 'unit_tujuan', 'judul', 'status'];
+
+    /**
+     * Unit yang boleh dipilih bila keluhan terkait anak tertentu.
+     * Satu pilihan = otomatis. PAUD belum dibedakan PG/TK di data portal, jadi wali memilih.
+     * Anak asrama boleh ke unit boarding atau ke sekolahnya (boarding didahulukan).
+     *
+     * @return list<string>
+     */
+    public static function unitUntukAnak(?string $jenjang, bool $asrama): array
+    {
+        return match ($jenjang) {
+            'PAUD' => ['PG', 'TK'],
+            'SD' => ['SD'],
+            'SMP' => $asrama ? ['BOARDING_SMP', 'SMP'] : ['SMP'],
+            'SMA' => $asrama ? ['BOARDING_SMA', 'SMA'] : ['SMA'],
+            default => array_keys(self::UNIT),
+        };
+    }
+
+    public function namaUnit(): ?string
+    {
+        return self::UNIT[$this->unit_tujuan] ?? null;
+    }
 
     // id dari Humas tidak pernah ikut terkirim ke peramban
     protected $hidden = ['humas_ticket_id'];
